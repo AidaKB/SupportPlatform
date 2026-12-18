@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.py[cod]
+/db.sqlite3*
+/.secret-key
+/.env
+
+/.idea/
+/.run/
+/graphify-out/
