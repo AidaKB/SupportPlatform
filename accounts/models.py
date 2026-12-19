@@ -15,7 +15,21 @@ DISTRIBUTOR_ROLES = (Role.DISTRIBUTOR_AGENT, Role.DISTRIBUTOR_ADMIN)
 FF360_ROLES = (Role.FF360_AGENT, Role.FF360_ADMIN)
 
 
+def standard_hours():
+    return {day: ([["07:00", "17:00"]] if day in ("mon", "tue", "wed", "thu", "fri") else [])
+            for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
+
+
 class Distributor(models.Model):
+    phone = models.CharField(max_length=64, blank=True)
+    street = models.CharField(max_length=255, blank=True)
+    city = models.CharField(max_length=128, blank=True)
+    state = models.CharField(max_length=128, blank=True)
+    postcode = models.CharField(max_length=32, blank=True)
+    time_zone = models.CharField(max_length=64, blank=True)
+    open_24_7 = models.BooleanField(default=False)
+    opening_hours = models.JSONField(default=standard_hours)
+    access_version = models.PositiveIntegerField(default=0)
     name = models.CharField(max_length=255, unique=True)
     is_active = models.BooleanField(default=True)
 
@@ -41,6 +55,20 @@ class User(AbstractBaseUser):
     is_active = models.BooleanField(default=True)
     presence = models.CharField(max_length=10, choices=Presence.choices, default=Presence.OFFLINE)
 
+    booking_enabled = models.BooleanField(default=False)
+    calendar_provider = models.CharField(max_length=10, blank=True,
+                                         choices=[("google", "Google"), ("outlook", "Outlook")])
+    access_version = models.PositiveIntegerField(default=0)
+
+    def _get_session_auth_hash(self, secret=None):
+        from django.utils.crypto import salted_hmac
+        version = self.distributor.access_version if self.distributor_id else 0
+        base = super()._get_session_auth_hash(secret)
+        if not self.access_version and not version:
+            return base
+        return salted_hmac("accounts.session", f"{base}:{self.access_version}:{version}",
+                           secret=secret, algorithm="sha256").hexdigest()
+
     USERNAME_FIELD = "email"
     objects = UserManager()
 
@@ -48,8 +76,8 @@ class User(AbstractBaseUser):
         constraints = [
             models.CheckConstraint(
                 condition=(
-                    Q(role__in=DISTRIBUTOR_ROLES, distributor__isnull=False)
-                    | Q(role__in=FF360_ROLES, distributor__isnull=True)
+                        Q(role__in=DISTRIBUTOR_ROLES, distributor__isnull=False)
+                        | Q(role__in=FF360_ROLES, distributor__isnull=True)
                 ),
                 name="account_role_matches_side",
             ),
@@ -62,6 +90,8 @@ class Invitation(models.Model):
     role = models.CharField(max_length=20, choices=Role.choices)
     distributor = models.ForeignKey(Distributor, null=True, blank=True, on_delete=models.PROTECT)
     is_owner = models.BooleanField(default=False)
+    booking_enabled = models.BooleanField(default=False)
+    deactivated = models.BooleanField(default=False)
     token_digest = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
@@ -81,8 +111,8 @@ class Invitation(models.Model):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(role__in=DISTRIBUTOR_ROLES, distributor__isnull=False)
-                    | Q(role__in=FF360_ROLES, distributor__isnull=True)
+                        Q(role__in=DISTRIBUTOR_ROLES, distributor__isnull=False)
+                        | Q(role__in=FF360_ROLES, distributor__isnull=True)
                 ),
                 name="invitation_role_matches_side",
             ),
@@ -93,3 +123,29 @@ class LoginAttempt(models.Model):
     email = models.EmailField(primary_key=True)
     failures = models.PositiveSmallIntegerField(default=0)
     locked_until = models.DateTimeField(null=True)
+
+
+class Ticket(models.Model):
+    """Ownership fields shared by team administration and the future board."""
+
+    class Status(models.TextChoices):
+        NEW = "new", "New"
+        OPEN = "open", "Open"
+        WAITING = "waiting", "Waiting on customer"
+        SOLVED = "solved", "Solved"
+        CLOSED = "closed", "Closed"
+
+    origin = models.ForeignKey(Distributor, null=True, on_delete=models.PROTECT, related_name="started_tickets")
+    owner = models.ForeignKey(Distributor, null=True, on_delete=models.PROTECT, related_name="owned_tickets")
+    assignee = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
+    waiting_since = models.DateTimeField(null=True)
+    transferred_at = models.DateTimeField(null=True)
+
+    @classmethod
+    def visible_to(cls, actor):
+        if actor.role == Role.FF360_ADMIN:
+            return cls.objects.all()
+        if actor.distributor_id:
+            return cls.objects.filter(origin_id=actor.distributor_id)
+        return cls.objects.filter(owner__isnull=True)

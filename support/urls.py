@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.urls import include, path
 
-urlpatterns = [path("api/auth/", include("accounts.urls"))]
+urlpatterns = [path("api/", include("accounts.team_urls")), path("api/auth/", include("accounts.urls"))]
 
 if settings.DEBUG:
     from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView

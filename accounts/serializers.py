@@ -11,6 +11,7 @@ class EmailSerializer(serializers.Serializer):
 
 
 class InvitationSerializer(EmailSerializer):
+    booking_enabled = serializers.BooleanField(required=False, default=False)
     full_name = serializers.CharField(max_length=255, required=False, allow_blank=True)
     role = serializers.ChoiceField(choices=Role.choices)
     distributor_id = serializers.IntegerField(min_value=1, required=False, allow_null=True)

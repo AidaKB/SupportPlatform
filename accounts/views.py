@@ -105,6 +105,7 @@ class CreateInvitationView(AuthView):
         distributor = get_object_or_404(Distributor, pk=distributor_id) if distributor_id else None
         invitation = services.issue_invitation(
             request.user, data["email"], data.get("full_name", ""), data["role"], distributor,
+            booking_enabled=data["booking_enabled"],
         )
         return Response({"id": invitation.pk}, status=status.HTTP_201_CREATED)
 
