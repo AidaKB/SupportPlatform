@@ -1,5 +1,7 @@
 ﻿from django.urls import path
 
+from . import customer_views
+from . import hours_views
 from . import team_views as views
 
 urlpatterns = [
@@ -7,6 +9,21 @@ urlpatterns = [
     path("distributors/<int:distributor_id>/", views.DistributorDetails.as_view(), name="distributor-details"),
     path("distributors/<int:distributor_id>/status/", views.DistributorStatus.as_view(), name="distributor-status"),
     path("distributors/<int:distributor_id>/tickets/", views.DistributorTickets.as_view(), name="distributor-tickets"),
+    path("hours/", hours_views.HoursView.as_view(), name="hours"),
+    path("hours/copy/", hours_views.HoursCopyView.as_view(), name="hours-copy"),
+    path("hours/closed-days/", hours_views.ClosedDayList.as_view(), name="hours-closed-days"),
+    path("hours/closed-days/<int:pk>/", hours_views.ClosedDayDetail.as_view(), name="hours-closed-day"),
+    path("fieldflow360/hours/", hours_views.FieldFlow360HoursView.as_view(), name="ff360-hours"),
+    path("fieldflow360/hours/copy/", hours_views.FieldFlow360HoursCopyView.as_view(), name="ff360-hours-copy"),
+    path("fieldflow360/hours/closed-days/", hours_views.FieldFlow360ClosedDayList.as_view(), name="ff360-closed-days"),
+    path("fieldflow360/hours/closed-days/<int:pk>/", hours_views.FieldFlow360ClosedDayDetail.as_view(), name="ff360-closed-day"),
+    path("distributors/<int:distributor_id>/hours/", hours_views.DistributorHoursView.as_view(), name="distributor-hours"),
+    path("distributors/<int:distributor_id>/hours/copy/", hours_views.DistributorHoursCopyView.as_view(), name="distributor-hours-copy"),
+    path("distributors/<int:distributor_id>/hours/closed-days/", hours_views.DistributorClosedDayList.as_view(), name="distributor-closed-days"),
+    path("distributors/<int:distributor_id>/hours/closed-days/<int:pk>/", hours_views.DistributorClosedDayDetail.as_view(), name="distributor-closed-day"),
+    path("customers/", customer_views.CustomerList.as_view(), name="customers"),
+    path("customers/assign/", customer_views.CustomerAssignMany.as_view(), name="customers-assign"),
+    path("customers/<int:customer_id>/", customer_views.CustomerDetails.as_view(), name="customer-details"),
 ]
 
 for prefix, name in [("team/", "team"), ("distributors/<int:distributor_id>/team/", "distributor-team")]:

@@ -1,9 +1,9 @@
 import re
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from rest_framework import serializers
 
-from .models import Distributor, Role, Ticket, standard_hours
+from .hours_serializers import validate_opening_hours, validate_time_zone
+from .models import Distributor, Role, Ticket
 
 
 class DistributorFields(serializers.ModelSerializer):
@@ -16,11 +16,7 @@ class DistributorFields(serializers.ModelSerializer):
         read_only_fields = ["id", "is_active"]
 
     def validate_time_zone(self, value):
-        try:
-            ZoneInfo(value)
-        except (ValueError, ZoneInfoNotFoundError):
-            raise serializers.ValidationError("Choose a valid time zone.")
-        return value
+        return validate_time_zone(value)
 
     def validate_phone(self, value):
         if value and (not re.fullmatch(r"[+\d ().-]+", value) or not any(c.isdigit() for c in value)):
@@ -28,23 +24,7 @@ class DistributorFields(serializers.ModelSerializer):
         return value
 
     def validate_opening_hours(self, value):
-        if not isinstance(value, dict) or set(value) != set(standard_hours()):
-            raise serializers.ValidationError("Supply all seven weekdays, mon to sun.")
-        for periods in value.values():
-            if not isinstance(periods, list):
-                raise serializers.ValidationError("Use a list of opening intervals.")
-            for pair in periods:
-                if not isinstance(pair, list) or len(pair) != 2 or not all(
-                    isinstance(t, str) and re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d|24:00", t)
-                    for t in pair
-                ):
-                    raise serializers.ValidationError("Use pairs of HH:MM times.")
-                if pair[0] >= pair[1]:
-                    raise serializers.ValidationError("The end must be after the start.")
-            ordered = sorted(periods)
-            if any(a[1] > b[0] for a, b in zip(ordered, ordered[1:])):
-                raise serializers.ValidationError("These times overlap.")
-        return value
+        return validate_opening_hours(value)
 
 
 class DistributorCreate(DistributorFields):

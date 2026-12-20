@@ -20,18 +20,75 @@ def standard_hours():
             for day in ("mon", "tue", "wed", "thu", "fri", "sat", "sun")}
 
 
-class Distributor(models.Model):
+class HoursSchedule(models.Model):
+    time_zone = models.CharField(max_length=64, blank=True)
+    open_24_7 = models.BooleanField(default=False)
+    opening_hours = models.JSONField(default=standard_hours)
+
+    class Meta:
+        abstract = True
+
+
+class Distributor(HoursSchedule):
     phone = models.CharField(max_length=64, blank=True)
     street = models.CharField(max_length=255, blank=True)
     city = models.CharField(max_length=128, blank=True)
     state = models.CharField(max_length=128, blank=True)
     postcode = models.CharField(max_length=32, blank=True)
-    time_zone = models.CharField(max_length=64, blank=True)
-    open_24_7 = models.BooleanField(default=False)
-    opening_hours = models.JSONField(default=standard_hours)
     access_version = models.PositiveIntegerField(default=0)
     name = models.CharField(max_length=255, unique=True)
     is_active = models.BooleanField(default=True)
+
+
+class FieldFlow360Hours(HoursSchedule):
+    """Singleton schedule for FieldFlow360. Document default is Open 24/7."""
+
+    open_24_7 = models.BooleanField(default=True)
+    time_zone = models.CharField(max_length=64, default="UTC")
+
+    @classmethod
+    def load(cls):
+        schedule, _ = cls.objects.get_or_create(pk=1)
+        return schedule
+
+
+class ClosedDay(models.Model):
+    distributor = models.ForeignKey(
+        Distributor, null=True, blank=True, on_delete=models.CASCADE, related_name="closed_days",
+    )
+    date = models.DateField()
+    reason = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["distributor", "date"],
+                condition=Q(distributor__isnull=False),
+                name="one_closed_day_per_distributor_date",
+            ),
+            models.UniqueConstraint(
+                fields=["date"],
+                condition=Q(distributor__isnull=True),
+                name="one_ff360_closed_day_per_date",
+            ),
+        ]
+
+
+class CustomerOrganization(models.Model):
+    """Local copy of a CMS / Tile Design organization. The live host contract is not defined yet."""
+
+    class Product(models.TextChoices):
+        CMS = "cms", "CMS"
+        TILE_DESIGN = "tile_design", "Tile Design"
+
+    external_id = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=255)
+    owner_name = models.CharField(max_length=255, blank=True)
+    products = models.JSONField(default=list)
+    distributor = models.ForeignKey(
+        Distributor, null=True, blank=True, on_delete=models.PROTECT, related_name="customers",
+    )
+    is_listed = models.BooleanField(default=True)
 
 
 class UserManager(BaseUserManager):
@@ -138,9 +195,14 @@ class Ticket(models.Model):
     origin = models.ForeignKey(Distributor, null=True, on_delete=models.PROTECT, related_name="started_tickets")
     owner = models.ForeignKey(Distributor, null=True, on_delete=models.PROTECT, related_name="owned_tickets")
     assignee = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
+    customer = models.ForeignKey(
+        CustomerOrganization, null=True, blank=True, on_delete=models.PROTECT, related_name="tickets",
+    )
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
     waiting_since = models.DateTimeField(null=True)
     transferred_at = models.DateTimeField(null=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    last_activity_at = models.DateTimeField(default=timezone.now)
 
     @classmethod
     def visible_to(cls, actor):
