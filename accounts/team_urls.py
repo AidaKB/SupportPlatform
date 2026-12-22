@@ -1,6 +1,7 @@
 ﻿from django.urls import path
 
 from . import customer_views
+from . import help_views
 from . import hours_views
 from . import team_views as views
 
@@ -24,6 +25,15 @@ urlpatterns = [
     path("customers/", customer_views.CustomerList.as_view(), name="customers"),
     path("customers/assign/", customer_views.CustomerAssignMany.as_view(), name="customers-assign"),
     path("customers/<int:customer_id>/", customer_views.CustomerDetails.as_view(), name="customer-details"),
+    path("help/fallback/", help_views.HelpFallback.as_view(), name="help-fallback"),
+    path("help/", help_views.HelpBootstrap.as_view(), name="help"),
+    path("help/how/", help_views.HelpHow.as_view(), name="help-how"),
+    path("help/default/", help_views.HelpDefault.as_view(), name="help-default"),
+    path("help/conversations/", help_views.HelpConversationList.as_view(), name="help-conversations"),
+    path("help/conversations/<int:ticket_id>/", help_views.HelpConversationDetail.as_view(), name="help-conversation"),
+    path("help/debug/people/", help_views.HelpPersonSeed.as_view(), name="help-debug-people"),
+    path("help/debug/session/", help_views.HelpSessionSeed.as_view(), name="help-debug-session"),
+    path("help/debug/tickets/", help_views.HelpTicketSeed.as_view(), name="help-debug-tickets"),
 ]
 
 for prefix, name in [("team/", "team"), ("distributors/<int:distributor_id>/team/", "distributor-team")]:

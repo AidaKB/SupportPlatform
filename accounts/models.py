@@ -81,6 +81,10 @@ class CustomerOrganization(models.Model):
         CMS = "cms", "CMS"
         TILE_DESIGN = "tile_design", "Tile Design"
 
+    class DefaultSide(models.TextChoices):
+        DISTRIBUTOR = "distributor", "Distributor"
+        FF360 = "ff360", "FieldFlow360"
+
     external_id = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=255)
     owner_name = models.CharField(max_length=255, blank=True)
@@ -89,6 +93,23 @@ class CustomerOrganization(models.Model):
         Distributor, null=True, blank=True, on_delete=models.PROTECT, related_name="customers",
     )
     is_listed = models.BooleanField(default=True)
+    default_side = models.CharField(max_length=16, choices=DefaultSide.choices, blank=True)
+    default_set_by_name = models.CharField(max_length=255, blank=True)
+    default_set_at = models.DateTimeField(null=True, blank=True)
+
+
+class CustomerPerson(models.Model):
+    """Local copy of a CMS / Tile Design person. The live identity contract is not defined yet."""
+
+    organization = models.ForeignKey(
+        CustomerOrganization, on_delete=models.PROTECT, related_name="people",
+    )
+    external_id = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=255)
+    email = models.EmailField()
+    phone = models.CharField(max_length=64, blank=True)
+    role = models.CharField(max_length=128, blank=True)
+    is_active = models.BooleanField(default=True)
 
 
 class UserManager(BaseUserManager):
@@ -198,6 +219,18 @@ class Ticket(models.Model):
     customer = models.ForeignKey(
         CustomerOrganization, null=True, blank=True, on_delete=models.PROTECT, related_name="tickets",
     )
+    person = models.ForeignKey(
+        "CustomerPerson", null=True, blank=True, on_delete=models.PROTECT, related_name="tickets",
+    )
+    number = models.PositiveIntegerField(unique=True, null=True, blank=True)
+    subject = models.CharField(max_length=255, blank=True)
+    product = models.CharField(max_length=16, blank=True)
+    origin_app = models.CharField(max_length=32, blank=True)
+    origin_page = models.CharField(max_length=128, blank=True)
+    origin_job = models.CharField(max_length=128, blank=True)
+    last_reply = models.CharField(max_length=255, blank=True)
+    customer_unread = models.BooleanField(default=False)
+    solved_at = models.DateTimeField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
     waiting_since = models.DateTimeField(null=True)
     transferred_at = models.DateTimeField(null=True)
