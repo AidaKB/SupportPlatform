@@ -19,6 +19,9 @@ def distributors():
         owner_full_name=Subquery(owner.values("full_name")[:1]),
         owner_email=Subquery(owner.values("email")[:1]),
         agents=Count("user", filter=Q(user__is_active=True), distinct=True),
+        invited=Count("invitation", filter=Q(
+            invitation__used_at__isnull=True, invitation__revoked_at__isnull=True,
+        ), distinct=True),
         open_tickets=Count("owned_tickets", filter=active, distinct=True),
         waiting_over_10_minutes=Count("owned_tickets", distinct=True, filter=active & Q(
             owned_tickets__waiting_since__lt=timezone.now() - timedelta(minutes=10))),

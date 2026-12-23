@@ -39,11 +39,12 @@ class DistributorRead(DistributorFields):
     owner_full_name = serializers.CharField(read_only=True, allow_null=True)
     owner_email = serializers.EmailField(read_only=True, allow_null=True)
     agents = serializers.IntegerField(read_only=True)
+    invited = serializers.IntegerField(read_only=True)
     open_tickets = serializers.IntegerField(read_only=True)
     waiting_over_10_minutes = serializers.IntegerField(read_only=True)
 
     class Meta(DistributorFields.Meta):
-        fields = DistributorFields.Meta.fields + ["owner_full_name", "owner_email", "agents",
+        fields = DistributorFields.Meta.fields + ["owner_full_name", "owner_email", "agents", "invited",
                                                   "open_tickets", "waiting_over_10_minutes"]
 
 

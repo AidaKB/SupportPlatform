@@ -3,6 +3,7 @@
 from . import customer_views
 from . import help_views
 from . import hours_views
+from . import ticket_views
 from . import team_views as views
 
 urlpatterns = [
@@ -29,11 +30,21 @@ urlpatterns = [
     path("help/", help_views.HelpBootstrap.as_view(), name="help"),
     path("help/how/", help_views.HelpHow.as_view(), name="help-how"),
     path("help/default/", help_views.HelpDefault.as_view(), name="help-default"),
+    path("help/time-zone/", help_views.HelpTimeZone.as_view(), name="help-time-zone"),
     path("help/conversations/", help_views.HelpConversationList.as_view(), name="help-conversations"),
     path("help/conversations/<int:ticket_id>/", help_views.HelpConversationDetail.as_view(), name="help-conversation"),
     path("help/debug/people/", help_views.HelpPersonSeed.as_view(), name="help-debug-people"),
     path("help/debug/session/", help_views.HelpSessionSeed.as_view(), name="help-debug-session"),
     path("help/debug/tickets/", help_views.HelpTicketSeed.as_view(), name="help-debug-tickets"),
+    path("help/conversations/<int:ticket_id>/messages/", ticket_views.HelpChatMessage.as_view(), name="help-chat-message"),
+    path("help/conversations/<int:ticket_id>/rating/", ticket_views.HelpChatRating.as_view(), name="help-chat-rating"),
+    path("help/conversations/<int:ticket_id>/popup/", ticket_views.HelpChatPopup.as_view(), name="help-chat-popup"),
+    path("help/files/<int:file_id>/", ticket_views.HelpFileDownload.as_view(), name="help-file"),
+    path("tickets/<int:ticket_id>/", ticket_views.TicketDetail.as_view(), name="ticket-detail"),
+    path("tickets/<int:ticket_id>/messages/", ticket_views.TicketMessage.as_view(), name="ticket-message"),
+    path("tickets/files/<int:file_id>/", ticket_views.TicketFileDownload.as_view(), name="ticket-file"),
+    path("tickets/debug/email/", ticket_views.TicketEmailDebug.as_view(), name="ticket-debug-email"),
+    path("saved-replies/", ticket_views.SavedReplyList.as_view(), name="saved-replies"),
 ]
 
 for prefix, name in [("team/", "team"), ("distributors/<int:distributor_id>/team/", "distributor-team")]:

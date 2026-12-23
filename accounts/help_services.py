@@ -1,6 +1,8 @@
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+import secrets
+
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
@@ -28,9 +30,12 @@ def fallback_payload():
     return dict(FALLBACK)
 
 
-def customer_zone(value):
+def customer_zone(value, person=None):
+    if not value and person is not None:
+        value = person.time_zone
     if not value:
-        return None
+        from django.conf import settings
+        value = settings.CUSTOMER_TIME_ZONE
     try:
         return validate_time_zone(value)
     except Exception as error:
@@ -126,28 +131,17 @@ def conversation_row(ticket):
 
 
 def is_read_only(ticket):
-    if ticket.status == Ticket.Status.CLOSED:
-        return True
     if ticket.status == Ticket.Status.SOLVED and ticket.solved_at:
         return ticket.solved_at <= timezone.now() - timedelta(days=7)
-    return False
+    return ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
 
 
 def conversation_detail(ticket):
-    return {
-        **conversation_row(ticket),
-        "read_only": is_read_only(ticket),
-        "read_only_message": "Reply to start a new conversation" if is_read_only(ticket) else "",
-        "origin": {
-            "app": ticket.origin_app,
-            "page": ticket.origin_page,
-            "job": ticket.origin_job,
-            "label": origin_label(ticket),
-        },
-        "messages": [],
-        "calls": [],
-        "meetings": [],
-    }
+    from .ticket_services import customer_detail
+    payload = customer_detail(ticket)
+    payload["origin"]["label"] = origin_label(ticket)
+    payload["last_activity_at"] = ticket.last_activity_at
+    return payload
 
 
 def origin_label(ticket):
@@ -181,12 +175,13 @@ def default_payload(organization, distributor):
 
 def card_payload(side, distributor, customer_time_zone, default_side):
     hours = popup_hours(side, distributor, customer_time_zone)
+    schedule = FieldFlow360Hours.load() if side == CustomerOrganization.DefaultSide.FF360 else distributor
     return {
         "side": side,
         "name": side_name(side, distributor),
         "subtitle": DISTRIBUTOR_BLURB if side == CustomerOrganization.DefaultSide.DISTRIBUTOR else "",
         "hours": hours,
-        "usual_reply_time": None,
+        "usual_reply_time": schedule.usual_reply_time or None,
         "is_default": default_side == side,
         "highlighted": False,
         "greyed": not hours["is_open"],
@@ -260,7 +255,7 @@ def how_payload(person, side, customer_time_zone):
 def bootstrap(person, origin):
     organization = person.organization
     distributor = active_distributor(organization)
-    zone = customer_zone(origin.get("customer_time_zone"))
+    zone = customer_zone(origin.get("customer_time_zone"), person)
     default = default_payload(organization, distributor)
     open_side = resolve_open_side(organization, distributor)
     tickets = person_tickets(person)
@@ -271,6 +266,7 @@ def bootstrap(person, origin):
             "email": person.email,
             "phone": person.phone,
             "role": person.role,
+            "time_zone": person.time_zone,
             "organization": organization.name,
             "organization_id": organization.pk,
         },
@@ -394,5 +390,6 @@ def seed_ticket(data):
         last_reply=data.get("last_reply") or "",
         customer_unread=data.get("customer_unread") or False,
         solved_at=solved_at,
+        email_token=secrets.token_hex(16),
     )
     return ticket

@@ -10,6 +10,9 @@ from . import help_services as service
 from .help_auth import TOKEN_HEADER, issue_help_token, person_from_request
 from .models import Role
 from .views import AuthView
+from . import ticket_serializers as ticket_schema
+from . import ticket_services
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 
 HELP_TOKEN = OpenApiParameter(TOKEN_HEADER, str, OpenApiParameter.HEADER, required=True)
 HELP_ZONE = OpenApiParameter("customer_time_zone", str, required=False)
@@ -50,10 +53,22 @@ class HelpHow(HelpView):
         if side not in ("distributor", "ff360"):
             from rest_framework.exceptions import ValidationError
             raise ValidationError({"side": "Use distributor or ff360."})
-        zone = service.customer_zone(request.query_params.get("customer_time_zone"))
-        payload = service.how_payload(self.person(request), side, zone)
+        person = self.person(request)
+        zone = service.customer_zone(request.query_params.get("customer_time_zone"), person)
+        payload = service.how_payload(person, side, zone)
         payload["continue_ticket"] = payload.pop("continue")
         return Response(schema.HelpHowRead(payload).data)
+
+
+class HelpTimeZone(HelpView):
+    @extend_schema(parameters=[HELP_TOKEN], request=schema.HelpTimeZoneWrite, responses=schema.HelpTimeZoneRead)
+    def patch(self, request):
+        form = schema.HelpTimeZoneWrite(data=request.data)
+        form.is_valid(raise_exception=True)
+        person = self.person(request)
+        person.time_zone = form.validated_data["time_zone"]
+        person.save(update_fields=["time_zone"])
+        return Response({"time_zone": person.time_zone})
 
 
 class HelpDefault(HelpView):
@@ -65,7 +80,7 @@ class HelpDefault(HelpView):
         organization = service.save_default(
             person, form.validated_data["side"], form.validated_data["save_for_organization"],
         )
-        zone = service.customer_zone(request.query_params.get("customer_time_zone"))
+        zone = service.customer_zone(request.query_params.get("customer_time_zone"), person)
         return Response({
             "saved": form.validated_data["save_for_organization"],
             "default": service.default_payload(organization, service.active_distributor(organization)),
@@ -83,6 +98,8 @@ class HelpDefault(HelpView):
 
 
 class HelpConversationList(HelpView):
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
+
     @extend_schema(parameters=[HELP_TOKEN], responses=schema.HelpConversationPage)
     def get(self, request):
         person = self.person(request)
@@ -94,14 +111,20 @@ class HelpConversationList(HelpView):
             rows.append(row)
         return Response(schema.HelpConversationPage({"count": tickets.count(), "results": rows}).data)
 
+    @extend_schema(parameters=[HELP_TOKEN], request=ticket_schema.TicketStart, responses={201: ticket_schema.TicketChatRead})
+    def post(self, request):
+        form = ticket_schema.TicketStart(data=request.data)
+        form.is_valid(raise_exception=True)
+        files = request.FILES.getlist("files") or request.FILES.getlist("file")
+        ticket = ticket_services.start_chat(self.person(request), form.validated_data, files)
+        return Response(ticket_services.customer_detail(ticket), status=201)
+
 
 class HelpConversationDetail(HelpView):
     @extend_schema(parameters=[HELP_TOKEN], responses=schema.HelpConversationRead)
     def get(self, request, ticket_id):
         ticket = service.conversation_or_404(self.person(request), ticket_id)
-        payload = service.conversation_detail(ticket)
-        payload["with_side"] = payload.pop("with")
-        return Response(schema.HelpConversationRead(payload).data)
+        return Response(service.conversation_detail(ticket))
 
 
 def require_debug_admin(request):

@@ -25,6 +25,18 @@ class HelpPersonSeed(serializers.Serializer):
     is_active = serializers.BooleanField(required=False, default=True)
 
 
+class HelpTimeZoneWrite(serializers.Serializer):
+    time_zone = serializers.CharField(max_length=64)
+
+    def validate_time_zone(self, value):
+        from .hours_serializers import validate_time_zone
+        return validate_time_zone(value)
+
+
+class HelpTimeZoneRead(serializers.Serializer):
+    time_zone = serializers.CharField()
+
+
 class HelpSessionSeed(serializers.Serializer):
     person_external_id = serializers.CharField(max_length=64)
 
@@ -110,6 +122,10 @@ class HelpConversationRead(HelpConversationRow):
     messages = serializers.ListField()
     calls = serializers.ListField()
     meetings = serializers.ListField()
+    header = serializers.CharField(required=False)
+    rating = serializers.CharField(required=False, allow_blank=True)
+    ask_rating = serializers.BooleanField(required=False)
+    offer_ff360 = serializers.BooleanField(required=False)
 
 
 class HelpPersonRead(serializers.Serializer):

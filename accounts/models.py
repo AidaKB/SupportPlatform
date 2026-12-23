@@ -38,6 +38,7 @@ class Distributor(HoursSchedule):
     access_version = models.PositiveIntegerField(default=0)
     name = models.CharField(max_length=255, unique=True)
     is_active = models.BooleanField(default=True)
+    usual_reply_time = models.CharField(max_length=255, blank=True)
 
 
 class FieldFlow360Hours(HoursSchedule):
@@ -45,10 +46,12 @@ class FieldFlow360Hours(HoursSchedule):
 
     open_24_7 = models.BooleanField(default=True)
     time_zone = models.CharField(max_length=64, default="UTC")
+    usual_reply_time = models.CharField(max_length=255, blank=True)
 
     @classmethod
     def load(cls):
-        schedule, _ = cls.objects.get_or_create(pk=1)
+        from django.conf import settings
+        schedule, _ = cls.objects.get_or_create(pk=1, defaults={"time_zone": settings.FF360_TIME_ZONE})
         return schedule
 
 
@@ -110,6 +113,7 @@ class CustomerPerson(models.Model):
     phone = models.CharField(max_length=64, blank=True)
     role = models.CharField(max_length=128, blank=True)
     is_active = models.BooleanField(default=True)
+    time_zone = models.CharField(max_length=64, default="America/Chicago")
 
 
 class UserManager(BaseUserManager):
@@ -231,6 +235,14 @@ class Ticket(models.Model):
     last_reply = models.CharField(max_length=255, blank=True)
     customer_unread = models.BooleanField(default=False)
     solved_at = models.DateTimeField(null=True, blank=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    close_reason = models.CharField(max_length=20, blank=True)
+    rating = models.CharField(max_length=3, blank=True)
+    popup_open = models.BooleanField(default=False)
+    popup_closed_at = models.DateTimeField(null=True, blank=True)
+    last_agent_reply_at = models.DateTimeField(null=True, blank=True)
+    emailed_reply_at = models.DateTimeField(null=True, blank=True)
+    email_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
     waiting_since = models.DateTimeField(null=True)
     transferred_at = models.DateTimeField(null=True)
@@ -244,3 +256,47 @@ class Ticket(models.Model):
         if actor.distributor_id:
             return cls.objects.filter(origin_id=actor.distributor_id)
         return cls.objects.filter(owner__isnull=True)
+
+
+class TicketEntry(models.Model):
+    class Kind(models.TextChoices):
+        MESSAGE = "message", "Message"
+        NOTE = "note", "Internal note"
+        STATUS = "status", "Status change"
+
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="entries")
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    body = models.TextField(blank=True)
+    author_name = models.CharField(max_length=255, blank=True)
+    author_side = models.CharField(max_length=32, blank=True)
+    author_user = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT)
+    author_person = models.ForeignKey(CustomerPerson, null=True, blank=True, on_delete=models.PROTECT)
+    client_id = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ticket", "client_id"],
+                condition=~Q(client_id=""),
+                name="one_client_id_per_ticket",
+            ),
+        ]
+
+
+class TicketFile(models.Model):
+    entry = models.ForeignKey(TicketEntry, on_delete=models.CASCADE, related_name="files")
+    file = models.FileField(upload_to="tickets/%Y/%m/")
+    original_name = models.CharField(max_length=255)
+    size = models.PositiveIntegerField()
+    content_type = models.CharField(max_length=128, blank=True)
+
+
+class SavedReply(models.Model):
+    distributor = models.ForeignKey(
+        Distributor, null=True, blank=True, on_delete=models.CASCADE, related_name="saved_replies",
+    )
+    title = models.CharField(max_length=120)
+    body = models.TextField()
+    created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)

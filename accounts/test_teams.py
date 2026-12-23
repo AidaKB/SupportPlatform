@@ -32,6 +32,8 @@ class TeamTests(APITestCase):
         self.assertEqual(result.data["opening_hours"], standard_hours())
         self.assertEqual(result.data["owner_email"], "first@example.test")
         self.assertEqual(result.data["open_tickets"], 0)
+        self.assertEqual(result.data["agents"], 0)
+        self.assertEqual(result.data["invited"], 1)
         team = reverse("distributor-team", args=[result.data["id"]])
         row, = self.client.get(team).data
         self.assertEqual(row["status"], "invited")

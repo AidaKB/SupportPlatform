@@ -20,7 +20,9 @@ if not SECRET_KEY and DEBUG:
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 ROOT_URLCONF = "support.urls"
 WSGI_APPLICATION = "support.wsgi.application"
+ASGI_APPLICATION = "support.asgi.application"
 INSTALLED_APPS = [
+    "daphne",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
@@ -56,9 +58,31 @@ SESSION_COOKIE_AGE = 12 * 60 * 60
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
-EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-DEFAULT_FROM_EMAIL = "FF360 Support <no-reply@fieldflow360.com>"
+AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID", "")
+AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "")
+AWS_SES_REGION_NAME = os.getenv("AWS_SES_REGION_NAME", "us-east-1")
+if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
+    EMAIL_BACKEND = "django_ses.SESBackend"
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
+DEFAULT_FROM_EMAIL = os.getenv("FF360_FROM_EMAIL", "FF360 Support <no-reply@fieldflow360.com>")
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
+if "test" in __import__("sys").argv:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {
+                "hosts": [{"address": REDIS_URL, "socket_timeout": 20}],
+            },
+        }
+    }
 PORTAL_ORIGIN = os.getenv("FF360_PORTAL_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
+FF360_TIME_ZONE = os.getenv("FF360_TIME_ZONE", "UTC")
+CUSTOMER_TIME_ZONE = os.getenv("FF360_CUSTOMER_TIME_ZONE", "America/Chicago")
+WAITING_CLOSE_SECONDS = int(os.getenv("FF360_WAITING_CLOSE_SECONDS", str(3 * 24 * 60 * 60)))
+TICKET_MAIL_CHECK_SECONDS = int(os.getenv("FF360_TICKET_MAIL_CHECK_SECONDS", "60"))
 REST_FRAMEWORK = {
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -69,6 +93,8 @@ REST_FRAMEWORK = {
 }
 
 STATIC_URL = "/static/"
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True}]
 SPECTACULAR_SETTINGS = {
     "TITLE": "FF360 Support",

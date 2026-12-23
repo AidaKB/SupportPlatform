@@ -46,6 +46,7 @@ def hours_payload(distributor_id, customer_time_zone=None):
         "open_24_7": schedule.open_24_7,
         "time_zone": schedule.time_zone,
         "opening_hours": schedule.opening_hours,
+        "usual_reply_time": schedule.usual_reply_time,
         "closed_days": closed,
         "status": hours_status(schedule, closed, customer_time_zone),
     }
@@ -63,6 +64,8 @@ def save_hours(distributor_id, data):
         schedule.opening_hours = data["opening_hours"]
     if "time_zone" in data:
         schedule.time_zone = data["time_zone"]
+    if "usual_reply_time" in data:
+        schedule.usual_reply_time = data["usual_reply_time"]
     if "open_24_7" in data:
         # Days stay stored while 24/7 is on, so turning it off restores the previous week.
         schedule.open_24_7 = data["open_24_7"]

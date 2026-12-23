@@ -54,6 +54,7 @@ class HoursRead(serializers.Serializer):
     open_24_7 = serializers.BooleanField()
     time_zone = serializers.CharField()
     opening_hours = serializers.JSONField()
+    usual_reply_time = serializers.CharField(allow_blank=True)
     closed_days = ClosedDayRead(many=True)
     status = HoursStatus()
 
@@ -62,6 +63,7 @@ class HoursWrite(serializers.Serializer):
     open_24_7 = serializers.BooleanField(required=False)
     time_zone = serializers.CharField(max_length=64, required=False)
     opening_hours = serializers.JSONField(required=False)
+    usual_reply_time = serializers.CharField(max_length=255, required=False, allow_blank=True)
 
     def validate_time_zone(self, value):
         return validate_time_zone(value)
@@ -71,7 +73,7 @@ class HoursWrite(serializers.Serializer):
 
     def validate(self, attrs):
         if not attrs:
-            raise serializers.ValidationError("Supply opening hours, a time zone or Open 24/7.")
+            raise serializers.ValidationError("Supply opening hours, a time zone, Open 24/7, or usual reply time.")
         return attrs
 
 
