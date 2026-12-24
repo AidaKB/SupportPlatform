@@ -75,3 +75,39 @@ class AgentChat(AsyncWebsocketConsumer):
     @database_sync_to_async
     def agent_ticket(self, user, ticket_id):
         return Ticket.visible_to(user).filter(pk=ticket_id).first()
+
+
+class BoardChat(AsyncWebsocketConsumer):
+    async def connect(self):
+        user = self.scope.get("user")
+        if user is None or not user.is_authenticated:
+            await self.close()
+            return
+        self.group = f"board_distributor_{user.distributor_id}" if user.distributor_id else "board_ff360"
+        await self.channel_layer.group_add(self.group, self.channel_name)
+        await self.accept()
+
+    async def disconnect(self, code):
+        if hasattr(self, "group"):
+            await self.channel_layer.group_discard(self.group, self.channel_name)
+
+    async def chat_event(self, event):
+        await self.send(text_data=json.dumps(event["payload"]))
+
+
+class PortalChat(AsyncWebsocketConsumer):
+    async def connect(self):
+        user = self.scope.get("user")
+        if user is None or not user.is_authenticated:
+            await self.close()
+            return
+        self.group = f"portal_{user.pk}"
+        await self.channel_layer.group_add(self.group, self.channel_name)
+        await self.accept()
+
+    async def disconnect(self, code):
+        if hasattr(self, "group"):
+            await self.channel_layer.group_discard(self.group, self.channel_name)
+
+    async def chat_event(self, event):
+        await self.send(text_data=json.dumps(event["payload"]))

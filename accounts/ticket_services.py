@@ -70,7 +70,8 @@ def email_due_closed_popup_replies():
 
 
 def run_due_ticket_mail():
-    return close_due_waiting_tickets(), email_due_closed_popup_replies()
+    from .call_services import close_due_ff360_calls
+    return close_due_waiting_tickets(), email_due_closed_popup_replies(), close_due_ff360_calls()
 
 
 def apply_timers(ticket):
@@ -189,6 +190,12 @@ def entry_payload(entry, customer):
     }
     if customer and entry.kind == TicketEntry.Kind.NOTE:
         return None
+    if entry.kind == TicketEntry.Kind.CALL and not customer:
+        from .models import CallLog
+        log = CallLog.objects.filter(entry=entry).first()
+        if log:
+            data["notes"] = log.notes
+            data["result"] = log.result
     return data
 
 
@@ -234,7 +241,8 @@ def agent_detail(actor, ticket):
     person = ticket.person
     organization = ticket.customer
     writable = can_write(actor, ticket)
-    return {
+    from .transfer_services import composer_closed, handover_line, note_visibility, read_only_banner
+    payload = {
         "id": ticket.pk,
         "number": ticket.number,
         "subject": ticket.subject,
@@ -249,6 +257,10 @@ def agent_detail(actor, ticket):
             "job": ticket.origin_job,
         },
         "read_only": not writable,
+        "read_only_banner": read_only_banner(actor, ticket),
+        "composer_closed": composer_closed(actor, ticket) if not writable else "",
+        "note_visibility": note_visibility(actor, ticket),
+        "transfer_preview": handover_line(ticket) if writable and actor.distributor_id else "",
         "rating": ticket.rating,
         "customer": None if person is None else {
             "name": person.name,
@@ -265,6 +277,7 @@ def agent_detail(actor, ticket):
         "timeline": agent_timeline(ticket),
         "saved_replies": list(saved_replies_for(actor).values("id", "title", "body")),
     }
+    return payload
 
 
 def person_local_time(person):
@@ -336,6 +349,10 @@ def start_chat(person, data, files):
         popup_open=True,
     )
     add_customer_message(person, ticket, body, files, data.get("client_id") or "")
+    from .chat_live import publish_board
+    from .transfer_services import notify_side_available
+    notify_side_available(ticket)
+    publish_board(ticket)
     return ticket
 
 
@@ -391,8 +408,11 @@ def add_customer_message(person, ticket, body, files, client_id=""):
     ticket.customer_unread = False
     ticket.save(update_fields=["popup_open", "customer_unread"])
     touch(ticket, body or (files[0].name if files else ""))
-    from .chat_live import publish_later
+    from .chat_live import publish_board, publish_later
+    from .transfer_services import notify_assignee_reply
     publish_later(entry)
+    notify_assignee_reply(ticket)
+    publish_board(ticket)
     return ticket
 
 
@@ -428,9 +448,13 @@ def add_agent_entry(actor, ticket, body, files, internal=False, client_id=""):
             ticket.waiting_since = None
         ticket.last_agent_reply_at = timezone.now()
         ticket.customer_unread = True
-        ticket.save(update_fields=[
+        reply_fields = [
             "assignee", "status", "waiting_since", "last_agent_reply_at", "customer_unread",
-        ])
+        ]
+        if ticket.owner_id is None and actor.distributor_id is None and ticket.transferred_at and ticket.ff360_replied_at is None:
+            ticket.ff360_replied_at = ticket.last_agent_reply_at
+            reply_fields.append("ff360_replied_at")
+        ticket.save(update_fields=reply_fields)
         if previous != ticket.status:
             status_entry = TicketEntry.objects.create(
                 ticket=ticket, kind=TicketEntry.Kind.STATUS,
@@ -439,8 +463,9 @@ def add_agent_entry(actor, ticket, body, files, internal=False, client_id=""):
             from .chat_live import publish_later
             publish_later(status_entry)
     touch(ticket, body if not internal else ticket.last_reply)
-    from .chat_live import publish_later
+    from .chat_live import publish_board, publish_later
     publish_later(entry)
+    publish_board(ticket)
     return ticket
 
 
@@ -468,6 +493,11 @@ def set_status(actor, ticket, status):
         ticket=ticket, kind=TicketEntry.Kind.STATUS,
         body=f"Status: {status}", author_name=actor.full_name, author_side=author_side(actor),
     )
+    from .chat_live import publish_board
+    from .transfer_services import notify_solved
+    if status == Ticket.Status.SOLVED:
+        notify_solved(ticket, actor)
+    publish_board(ticket)
     return ticket
 
 
@@ -482,6 +512,8 @@ def assign_ticket(actor, ticket, assignee_id):
         raise ValidationError({"assignee_id": "Assign an agent of the side that owns this ticket."})
     ticket.assignee = person
     ticket.save(update_fields=["assignee"])
+    from .chat_live import publish_board
+    publish_board(ticket)
     return ticket
 
 

@@ -53,8 +53,8 @@ def set_distributor_active(pk, active):
     company.access_version += 1
     company.save(update_fields=["is_active", "access_version"])
     if not active:
-        Ticket.objects.filter(owner=company).update(
-            owner=None, assignee=None, transferred_at=timezone.now())
+        from .transfer_services import transfer_company_tickets
+        transfer_company_tickets(company)
         User.objects.filter(distributor=company).update(presence=User.Presence.OFFLINE)
 
 

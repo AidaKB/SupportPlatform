@@ -29,6 +29,9 @@ def watch_due_ticket_mail():
         close_old_connections()
         try:
             run_due_ticket_mail()
+            from .board_services import mark_closed_portals, email_unanswered_tickets
+            mark_closed_portals()
+            email_unanswered_tickets()
         except Exception as error:
             print(f"Ticket mail check failed: {error}", file=sys.stderr)
         time.sleep(settings.TICKET_MAIL_CHECK_SECONDS)

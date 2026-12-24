@@ -11,7 +11,7 @@ class DistributorFields(serializers.ModelSerializer):
 
     class Meta:
         model = Distributor
-        fields = ["id", "name", "phone", "street", "city", "state", "postcode",
+        fields = ["id", "name", "phone", "phone_note", "street", "city", "state", "postcode",
                   "time_zone", "open_24_7", "opening_hours", "is_active"]
         read_only_fields = ["id", "is_active"]
 
@@ -19,9 +19,15 @@ class DistributorFields(serializers.ModelSerializer):
         return validate_time_zone(value)
 
     def validate_phone(self, value):
-        if value and (not re.fullmatch(r"[+\d ().-]+", value) or not any(c.isdigit() for c in value)):
-            raise serializers.ValidationError("Enter a full phone number, with the area code.")
-        return value
+        from .call_services import PHONE_INVALID, clean_phone
+        try:
+            return clean_phone(value)
+        except Exception as error:
+            detail = getattr(error, "detail", None)
+            message = detail.get("phone") if isinstance(detail, dict) else PHONE_INVALID
+            if isinstance(message, list):
+                message = message[0]
+            raise serializers.ValidationError(str(message)) from error
 
     def validate_opening_hours(self, value):
         return validate_opening_hours(value)

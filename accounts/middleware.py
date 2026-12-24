@@ -3,6 +3,8 @@ import time
 from django.conf import settings
 from django.contrib.auth import SESSION_KEY, logout
 
+from .models import User
+
 
 INACTIVE_ACCOUNT = (
     "This account is no longer active. Ask your Distributor Admin, "
@@ -27,9 +29,15 @@ class PortalSessionMiddleware:
             now = int(time.time())
             last_active = request.session.get("portal_last_active", now)
             if inactive_message(request.user) or now - last_active >= settings.SESSION_COOKIE_AGE:
+                User.objects.filter(pk=request.user.pk).update(presence="offline")
                 logout(request)
             else:
                 request.session["portal_last_active"] = now
+                from django.utils import timezone
+                seen = request.user.portal_seen_at
+                if seen is None or (timezone.now() - seen).total_seconds() >= 60:
+                    User.objects.filter(pk=request.user.pk).update(portal_seen_at=timezone.now())
         elif SESSION_KEY in request.session:
             request.session.flush()
-        return self.get_response(request)
+        response = self.get_response(request)
+        return response

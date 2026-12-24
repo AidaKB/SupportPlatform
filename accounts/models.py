@@ -31,6 +31,7 @@ class HoursSchedule(models.Model):
 
 class Distributor(HoursSchedule):
     phone = models.CharField(max_length=64, blank=True)
+    phone_note = models.CharField(max_length=255, blank=True)
     street = models.CharField(max_length=255, blank=True)
     city = models.CharField(max_length=128, blank=True)
     state = models.CharField(max_length=128, blank=True)
@@ -47,6 +48,14 @@ class FieldFlow360Hours(HoursSchedule):
     open_24_7 = models.BooleanField(default=True)
     time_zone = models.CharField(max_length=64, default="UTC")
     usual_reply_time = models.CharField(max_length=255, blank=True)
+    phone = models.CharField(max_length=64, blank=True, default="(800) 555-0360")
+    phone_connected = models.BooleanField(default=False)
+    closed_message = models.CharField(
+        max_length=255, blank=True, default="FieldFlow360 is closed. Leave a message and we call you back.",
+    )
+    busy_message = models.CharField(
+        max_length=255, blank=True, default="All our people are busy. Leave a message and we call you back.",
+    )
 
     @classmethod
     def load(cls):
@@ -141,6 +150,7 @@ class User(AbstractBaseUser):
     calendar_provider = models.CharField(max_length=10, blank=True,
                                          choices=[("google", "Google"), ("outlook", "Outlook")])
     access_version = models.PositiveIntegerField(default=0)
+    portal_seen_at = models.DateTimeField(null=True, blank=True)
 
     def _get_session_auth_hash(self, secret=None):
         from django.utils.crypto import salted_hmac
@@ -246,6 +256,16 @@ class Ticket(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.NEW)
     waiting_since = models.DateTimeField(null=True)
     transferred_at = models.DateTimeField(null=True)
+    transfer_reason = models.CharField(max_length=32, blank=True)
+    transfer_note = models.TextField(blank=True)
+    transferred_from = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.PROTECT, related_name="handed_tickets",
+    )
+    ff360_replied_at = models.DateTimeField(null=True, blank=True)
+    no_reply_alerted_at = models.DateTimeField(null=True, blank=True)
+    channel = models.CharField(max_length=16, blank=True)
+    call_due_at = models.DateTimeField(null=True, blank=True)
+    callback_phone = models.CharField(max_length=64, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     last_activity_at = models.DateTimeField(default=timezone.now)
 
@@ -263,6 +283,8 @@ class TicketEntry(models.Model):
         MESSAGE = "message", "Message"
         NOTE = "note", "Internal note"
         STATUS = "status", "Status change"
+        TRANSFER = "transfer", "Transfer"
+        CALL = "call", "Call"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="entries")
     kind = models.CharField(max_length=10, choices=Kind.choices)
@@ -291,6 +313,32 @@ class TicketFile(models.Model):
     original_name = models.CharField(max_length=255)
     size = models.PositiveIntegerField()
     content_type = models.CharField(max_length=128, blank=True)
+
+
+class CallLog(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="calls")
+    entry = models.OneToOneField(TicketEntry, null=True, blank=True, on_delete=models.CASCADE, related_name="call_log")
+    author = models.ForeignKey(User, null=True, on_delete=models.PROTECT)
+    direction = models.CharField(max_length=16)
+    happened_at = models.DateTimeField(default=timezone.now)
+    length_minutes = models.PositiveIntegerField(null=True, blank=True)
+    talked = models.BooleanField(default=False)
+    notes = models.TextField(blank=True)
+    result = models.CharField(max_length=16)
+    edited_at = models.DateTimeField(null=True, blank=True)
+
+
+class Notification(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
+    ticket = models.ForeignKey(Ticket, null=True, blank=True, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=32)
+    body = models.CharField(max_length=255)
+    sound = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    read_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
 
 
 class SavedReply(models.Model):

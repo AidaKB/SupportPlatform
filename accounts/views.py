@@ -4,11 +4,13 @@ from django.contrib.auth import login, logout, update_session_auth_hash
 from django.db import transaction
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 from drf_spectacular.utils import extend_schema
+from rest_framework import serializers as drf_serializers
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
@@ -42,6 +44,11 @@ def account_data(user):
 def sign_in(request, user, next_path=""):
     login(request, user)
     request.session["portal_last_active"] = int(time.time())
+    seen = {"portal_seen_at": timezone.now()}
+    if user.presence == User.Presence.OFFLINE:
+        seen["presence"] = User.Presence.AVAILABLE
+        user.presence = User.Presence.AVAILABLE
+    User.objects.filter(pk=user.pk).update(**seen)
     board = "/board/distributor/" if user.distributor_id else "/board/fieldflow360/"
     if not (
         next_path.startswith("/")
@@ -86,6 +93,29 @@ class LogoutView(AuthView):
 class AccountView(AuthView):
     @extend_schema(responses={200: serializers.AccountResponse})
     def get(self, request):
+        return Response(account_data(request.user))
+
+
+class PresenceWrite(drf_serializers.Serializer):
+    presence = drf_serializers.ChoiceField(choices=["available", "away"])
+
+
+class PresenceView(AuthView):
+    @extend_schema(request=PresenceWrite, responses={200: serializers.AccountResponse})
+    def post(self, request):
+        form = PresenceWrite(data=request.data)
+        form.is_valid(raise_exception=True)
+        request.user.presence = form.validated_data["presence"]
+        request.user.portal_seen_at = timezone.now()
+        request.user.save(update_fields=["presence", "portal_seen_at"])
+        return Response(account_data(request.user))
+
+
+class HeartbeatView(AuthView):
+    @extend_schema(request=None, responses={200: serializers.AccountResponse})
+    def post(self, request):
+        request.user.portal_seen_at = timezone.now()
+        request.user.save(update_fields=["portal_seen_at"])
         return Response(account_data(request.user))
 
 

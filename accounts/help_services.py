@@ -82,7 +82,8 @@ def can_book(side, distributor):
 
 def side_phone(side, distributor):
     if side == CustomerOrganization.DefaultSide.FF360:
-        return FF360_PHONE
+        number = (FieldFlow360Hours.load().phone or "").strip()
+        return number or FF360_PHONE
     return (distributor.phone or "").strip()
 
 
@@ -243,7 +244,13 @@ def how_payload(person, side, customer_time_zone):
         "phone": phone,
         "options": {
             "chat": {"available": True},
-            "call_now": {"available": bool(phone), "greyed": bool(phone) and not hours["is_open"], "phone": phone},
+            "call_now": {
+                "available": bool(phone),
+                "greyed": bool(phone) and not hours["is_open"],
+                "phone": phone,
+                "note": distributor.phone_note if side != CustomerOrganization.DefaultSide.FF360 and distributor else "",
+                "recorded": side == CustomerOrganization.DefaultSide.FF360,
+            },
             "call_me_back": {"available": bool(phone)},
             "book_meeting": {"available": can_book(side, distributor)},
         },

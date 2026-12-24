@@ -3,6 +3,8 @@
 from . import customer_views
 from . import help_views
 from . import hours_views
+from . import board_views
+from . import call_views
 from . import ticket_views
 from . import team_views as views
 
@@ -31,6 +33,9 @@ urlpatterns = [
     path("help/how/", help_views.HelpHow.as_view(), name="help-how"),
     path("help/default/", help_views.HelpDefault.as_view(), name="help-default"),
     path("help/time-zone/", help_views.HelpTimeZone.as_view(), name="help-time-zone"),
+    path("help/call/", call_views.HelpCallScreen.as_view(), name="help-call"),
+    path("help/call-now/", call_views.HelpCallNow.as_view(), name="help-call-now"),
+    path("help/call-me-back/", call_views.HelpCallback.as_view(), name="help-call-back"),
     path("help/conversations/", help_views.HelpConversationList.as_view(), name="help-conversations"),
     path("help/conversations/<int:ticket_id>/", help_views.HelpConversationDetail.as_view(), name="help-conversation"),
     path("help/debug/people/", help_views.HelpPersonSeed.as_view(), name="help-debug-people"),
@@ -39,9 +44,23 @@ urlpatterns = [
     path("help/conversations/<int:ticket_id>/messages/", ticket_views.HelpChatMessage.as_view(), name="help-chat-message"),
     path("help/conversations/<int:ticket_id>/rating/", ticket_views.HelpChatRating.as_view(), name="help-chat-rating"),
     path("help/conversations/<int:ticket_id>/popup/", ticket_views.HelpChatPopup.as_view(), name="help-chat-popup"),
+    path("help/conversations/<int:ticket_id>/ff360/", board_views.HelpTransfer.as_view(), name="help-ff360"),
     path("help/files/<int:file_id>/", ticket_views.HelpFileDownload.as_view(), name="help-file"),
     path("tickets/<int:ticket_id>/", ticket_views.TicketDetail.as_view(), name="ticket-detail"),
     path("tickets/<int:ticket_id>/messages/", ticket_views.TicketMessage.as_view(), name="ticket-message"),
+    path("tickets/<int:ticket_id>/transfer/", board_views.TicketTransfer.as_view(), name="ticket-transfer"),
+    path("tickets/<int:ticket_id>/dial/", call_views.TicketDial.as_view(), name="ticket-dial"),
+    path("calls/", call_views.CallList.as_view(), name="calls"),
+    path("calls/<int:call_id>/", call_views.CallDetail.as_view(), name="call-detail"),
+    path("fieldflow360/phone/", call_views.FieldFlow360Phone.as_view(), name="ff360-phone"),
+    path("fieldflow360/phone/connect/", call_views.FieldFlow360PhoneConnect.as_view(), name="ff360-phone-connect"),
+    path("fieldflow360/phone/disconnect/", call_views.FieldFlow360PhoneDisconnect.as_view(), name="ff360-phone-disconnect"),
+    path("distributors/<int:distributor_id>/phone/", call_views.DistributorPhone.as_view(), name="distributor-phone"),
+    path("board/", board_views.BoardView.as_view(), name="board"),
+    path("board/list/", board_views.BoardListView.as_view(), name="board-list"),
+    path("board/export/", board_views.BoardExportView.as_view(), name="board-export"),
+    path("notifications/", board_views.NotificationList.as_view(), name="notifications"),
+    path("notifications/<int:pk>/read/", board_views.NotificationRead.as_view(), name="notification-read"),
     path("tickets/files/<int:file_id>/", ticket_views.TicketFileDownload.as_view(), name="ticket-file"),
     path("tickets/debug/email/", ticket_views.TicketEmailDebug.as_view(), name="ticket-debug-email"),
     path("saved-replies/", ticket_views.SavedReplyList.as_view(), name="saved-replies"),
