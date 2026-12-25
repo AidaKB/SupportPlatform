@@ -74,10 +74,8 @@ def popup_hours(side, distributor, customer_time_zone):
 
 
 def can_book(side, distributor):
-    people = User.objects.filter(is_active=True, booking_enabled=True).exclude(calendar_provider="")
-    if side == CustomerOrganization.DefaultSide.FF360:
-        return people.filter(role__in=(Role.FF360_ADMIN, Role.FF360_AGENT), distributor__isnull=True).exists()
-    return people.filter(distributor=distributor).exists()
+    from .meeting_services import calendar_ready, side_agents
+    return any(calendar_ready(person) for person in side_agents(side, distributor))
 
 
 def side_phone(side, distributor):

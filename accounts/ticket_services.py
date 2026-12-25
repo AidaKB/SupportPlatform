@@ -71,6 +71,10 @@ def email_due_closed_popup_replies():
 
 def run_due_ticket_mail():
     from .call_services import close_due_ff360_calls
+    from .phone_services import expire_rings, fill_due_summaries, purge_hidden_calls
+    expire_rings()
+    fill_due_summaries()
+    purge_hidden_calls()
     return close_due_waiting_tickets(), email_due_closed_popup_replies(), close_due_ff360_calls()
 
 
@@ -190,12 +194,24 @@ def entry_payload(entry, customer):
     }
     if customer and entry.kind == TicketEntry.Kind.NOTE:
         return None
-    if entry.kind == TicketEntry.Kind.CALL and not customer:
-        from .models import CallLog
+    if entry.kind == TicketEntry.Kind.CALL:
+        from .models import CallLog, PhoneCall
+        from .phone_services import call_line
+        phone_call = PhoneCall.objects.filter(entry=entry).first()
+        if customer:
+            if phone_call:
+                data["body"] = call_line(phone_call, customer=True)
+            return data
         log = CallLog.objects.filter(entry=entry).first()
         if log:
             data["notes"] = log.notes
             data["result"] = log.result
+        if phone_call:
+            data["notes"] = phone_call.notes
+            data["result"] = phone_call.result
+            data["recording"] = phone_call.recording
+            data["transcript"] = phone_call.transcript
+            data["summary"] = phone_call.summary or "summary coming"
     return data
 
 

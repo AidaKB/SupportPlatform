@@ -144,7 +144,10 @@ class FieldFlow360Phone(AuthView):
     def get(self, request):
         if request.user.distributor_id:
             raise PermissionDenied()
-        return Response(ff360_phone_payload())
+        from .phone_services import phone_desk
+        payload = ff360_phone_payload()
+        payload.update(phone_desk())
+        return Response(payload)
 
     @extend_schema(request=PhoneWrite, responses={200: dict})
     def patch(self, request):

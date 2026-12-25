@@ -79,6 +79,19 @@ else:
         }
     }
 PORTAL_ORIGIN = os.getenv("FF360_PORTAL_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REDIRECT_URI = os.getenv(
+    "GOOGLE_REDIRECT_URI",
+    "http://127.0.0.1:8000/api/meetings/calendar/google/callback/",
+)
+OUTLOOK_CLIENT_ID = os.getenv("OUTLOOK_CLIENT_ID", "")
+OUTLOOK_CLIENT_SECRET = os.getenv("OUTLOOK_CLIENT_SECRET", "")
+OUTLOOK_REDIRECT_URI = os.getenv(
+    "OUTLOOK_REDIRECT_URI",
+    "http://127.0.0.1:8000/api/meetings/calendar/outlook/callback/",
+)
+OUTLOOK_TENANT = os.getenv("OUTLOOK_TENANT", "common")
 FF360_TIME_ZONE = os.getenv("FF360_TIME_ZONE", "UTC")
 CUSTOMER_TIME_ZONE = os.getenv("FF360_CUSTOMER_TIME_ZONE", "America/Chicago")
 WAITING_CLOSE_SECONDS = int(os.getenv("FF360_WAITING_CLOSE_SECONDS", str(3 * 24 * 60 * 60)))

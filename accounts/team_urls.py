@@ -6,6 +6,8 @@ from . import hours_views
 from . import board_views
 from . import call_views
 from . import ticket_views
+from . import phone_views
+from . import meeting_views
 from . import team_views as views
 
 urlpatterns = [
@@ -36,6 +38,8 @@ urlpatterns = [
     path("help/call/", call_views.HelpCallScreen.as_view(), name="help-call"),
     path("help/call-now/", call_views.HelpCallNow.as_view(), name="help-call-now"),
     path("help/call-me-back/", call_views.HelpCallback.as_view(), name="help-call-back"),
+    path("help/meetings/", meeting_views.HelpMeetingTimes.as_view(), name="help-meetings"),
+    path("help/meetings/book/", meeting_views.HelpMeetingBook.as_view(), name="help-meeting-book"),
     path("help/conversations/", help_views.HelpConversationList.as_view(), name="help-conversations"),
     path("help/conversations/<int:ticket_id>/", help_views.HelpConversationDetail.as_view(), name="help-conversation"),
     path("help/debug/people/", help_views.HelpPersonSeed.as_view(), name="help-debug-people"),
@@ -64,6 +68,23 @@ urlpatterns = [
     path("tickets/files/<int:file_id>/", ticket_views.TicketFileDownload.as_view(), name="ticket-file"),
     path("tickets/debug/email/", ticket_views.TicketEmailDebug.as_view(), name="ticket-debug-email"),
     path("saved-replies/", ticket_views.SavedReplyList.as_view(), name="saved-replies"),
+    path("fieldflow360/phone/desk/", phone_views.PhoneDesk.as_view(), name="ff360-phone-desk"),
+    path("fieldflow360/calls/live/", phone_views.LiveCalls.as_view(), name="ff360-calls-live"),
+    path("fieldflow360/calls/outbound/", phone_views.OutboundCall.as_view(), name="ff360-call-out"),
+    path("fieldflow360/calls/<int:call_id>/answer/", phone_views.AnswerCall.as_view(), name="ff360-call-answer"),
+    path("fieldflow360/calls/<int:call_id>/decline/", phone_views.DeclineCall.as_view(), name="ff360-call-decline"),
+    path("fieldflow360/calls/<int:call_id>/end/", phone_views.EndCall.as_view(), name="ff360-call-end"),
+    path("fieldflow360/calls/<int:call_id>/result/", phone_views.CallResult.as_view(), name="ff360-call-result"),
+    path("fieldflow360/calls/debug/incoming/", phone_views.DebugIncoming.as_view(), name="ff360-call-debug"),
+    path("unmatched-calls/", phone_views.UnmatchedList.as_view(), name="unmatched-calls"),
+    path("unmatched-calls/<int:call_id>/link/", phone_views.UnmatchedLink.as_view(), name="unmatched-call-link"),
+    path("meetings/settings/", meeting_views.MeetingSettings.as_view(), name="meeting-settings"),
+    path("meetings/calendar/connect/", meeting_views.CalendarConnect.as_view(), name="calendar-connect"),
+    path("meetings/calendar/google/callback/", meeting_views.GoogleCalendarCallback.as_view(), name="google-calendar-callback"),
+    path("meetings/calendar/outlook/callback/", meeting_views.OutlookCalendarCallback.as_view(), name="outlook-calendar-callback"),
+    path("meetings/calendar/disconnect/", meeting_views.CalendarDisconnect.as_view(), name="calendar-disconnect"),
+    path("meetings/calendar/debug/busy/", meeting_views.CalendarBusyWrite.as_view(), name="calendar-debug-busy"),
+    path("meetings/calendar/debug/disconnect/", meeting_views.CalendarDrop.as_view(), name="calendar-debug-drop"),
 ]
 
 for prefix, name in [("team/", "team"), ("distributors/<int:distributor_id>/team/", "distributor-team")]:

@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .help_services import popup_hours
-from .models import CustomerOrganization, FieldFlow360Hours, Notification, Role, Ticket, TicketEntry, User
+from .models import CustomerOrganization, FieldFlow360Hours, Meeting, Notification, Role, Ticket, TicketEntry, User
 from .ticket_services import side_name
 
 OPEN_STATUSES = (Ticket.Status.NEW, Ticket.Status.OPEN, Ticket.Status.WAITING)
@@ -72,6 +72,8 @@ def is_red(actor, ticket):
     if ticket.status not in OPEN_STATUSES:
         return False
     from .call_services import call_is_red
+    if ticket.call_alert in ("voicemail", "missed"):
+        return True
     if call_is_red(ticket):
         return True
     if first_reply_at(ticket) is not None:
@@ -116,6 +118,8 @@ def channels_for(ticket):
         tags.append("call")
     elif ticket.channel == "callback":
         tags.append("call-back")
+    elif ticket.channel == "meeting":
+        tags.append("meeting")
     if ticket.entries.filter(kind=TicketEntry.Kind.MESSAGE).exists():
         tags.append("chat")
     return tags
@@ -151,6 +155,8 @@ def card_payload(actor, ticket, zone):
         "distributor": ticket.origin.name if ticket.origin_id else "direct",
         "transferred_from": ticket.origin.name if ticket.transferred_at and ticket.origin_id else "",
         "transfer_note": ticket.transfer_note if ticket.transferred_at else "",
+        "call_alert": ticket.call_alert,
+        "call_alert_text": ticket.call_alert_text,
     }
 
 
@@ -223,7 +229,11 @@ def counts_for(actor, tickets, zone):
             if ticket.channel == "callback" and ticket.call_due_at
             and ticket.call_due_at.astimezone(ZoneInfo(zone)).date() == timezone.now().astimezone(ZoneInfo(zone)).date()
         ),
-        "meetings_today": 0,
+        "meetings_today": Meeting.objects.filter(
+            ticket_id__in=[ticket.pk for ticket in owned],
+            status="booked",
+            starts_at__date=timezone.now().astimezone(ZoneInfo(zone)).date(),
+        ).count(),
     }
     if actor.distributor_id:
         payload["with_ff360"] = sum(1 for ticket in visible if column_for(actor, ticket, zone) == "with_ff360")

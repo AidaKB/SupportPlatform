@@ -7,7 +7,7 @@ from rest_framework.test import APITestCase
 
 from .help_auth import TOKEN_HEADER, issue_help_token
 from .models import (
-    CustomerOrganization, CustomerPerson, Distributor, FieldFlow360Hours, Role, Ticket, User,
+    CalendarAccount, CustomerOrganization, CustomerPerson, Distributor, FieldFlow360Hours, Role, Ticket, User,
 )
 
 
@@ -122,10 +122,13 @@ class Day4Tests(APITestCase):
         self.assertFalse(how["options"]["call_now"]["available"])
         self.assertFalse(how["options"]["call_me_back"]["available"])
         self.assertFalse(how["options"]["book_meeting"]["available"])
-        User.objects.create_user(
+        tom = User.objects.create_user(
             "tom@example.test", "TestPassword2", full_name="Tom",
             role=Role.DISTRIBUTOR_AGENT, distributor=self.company,
             booking_enabled=True, calendar_provider="google",
+        )
+        CalendarAccount.objects.create(
+            user=tom, provider="google", account_email="tom@prairie.test", connected=True,
         )
         booked = self.help(self.sam_token, "get", "help-how", side="distributor").data
         self.assertTrue(booked["options"]["book_meeting"]["available"])

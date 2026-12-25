@@ -325,7 +325,7 @@ def close_due_ff360_calls():
     closed = 0
     rows = Ticket.objects.filter(
         channel="call", owner__isnull=True, origin__isnull=True, created_at__lte=cutoff,
-        status__in=OPEN, calls__isnull=True,
+        status__in=OPEN, calls__isnull=True, phone_calls__isnull=True,
     )
     for ticket in rows:
         ticket.status = Ticket.Status.CLOSED

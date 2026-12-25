@@ -90,9 +90,12 @@ def copy_hours(distributor_id, from_day, to_days):
 @transaction.atomic
 def add_closed_day(distributor_id, date, reason):
     try:
-        return ClosedDay.objects.create(distributor_id=distributor_id, date=date, reason=reason)
+        day = ClosedDay.objects.create(distributor_id=distributor_id, date=date, reason=reason)
     except IntegrityError as error:
         raise ValidationError({"date": "This closed day is already saved."}) from error
+    from .meeting_services import warn_closed_day_meetings
+    warn_closed_day_meetings(distributor_id, date)
+    return day
 
 
 def delete_closed_day(distributor_id, pk):

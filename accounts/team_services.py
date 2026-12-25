@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
-from .models import DISTRIBUTOR_ROLES, Distributor, Invitation, Role, Ticket, User
+from .models import CalendarAccount, DISTRIBUTOR_ROLES, Distributor, Invitation, Role, Ticket, User
 from .services import issue_invitation, make_invitation
 
 FINISHED = [Ticket.Status.SOLVED, Ticket.Status.CLOSED]
@@ -72,7 +72,10 @@ def team_scope(actor, distributor_id, write=False):
 
 def team_row(item):
     invited = isinstance(item, Invitation)
-    calendar = "" if invited else item.calendar_provider
+    calendar = ""
+    if not invited:
+        account = CalendarAccount.objects.filter(user=item, connected=True).first()
+        calendar = account.provider if account else ""
     if invited:
         status = "deactivated" if item.deactivated else "invited"
     else:
@@ -127,6 +130,8 @@ def edit_member(actor, distributor_id, kind, pk, data):
         if not active:
             item.presence = User.Presence.OFFLINE
             item.calendar_provider = ""
+            item.booking_enabled = False
+            CalendarAccount.objects.filter(user=item).update(connected=False, warning="Your calendar is disconnected. Reconnect")
             Ticket.objects.filter(assignee=item).exclude(status__in=FINISHED).update(
                 status=Ticket.Status.NEW, assignee=None)
     item.role = role

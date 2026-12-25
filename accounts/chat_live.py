@@ -62,6 +62,16 @@ def publish_board(ticket):
         send()
 
 
+def publish_portal(user_id, payload):
+    layer = get_channel_layer()
+    if layer is None:
+        return
+    async_to_sync(layer.group_send)(
+        f"portal_{user_id}",
+        {"type": "chat.event", "payload": payload},
+    )
+
+
 def publish_notification(item):
     layer = get_channel_layer()
     if layer is None:

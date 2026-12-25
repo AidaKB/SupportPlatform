@@ -266,6 +266,8 @@ class Ticket(models.Model):
     channel = models.CharField(max_length=16, blank=True)
     call_due_at = models.DateTimeField(null=True, blank=True)
     callback_phone = models.CharField(max_length=64, blank=True)
+    call_alert = models.CharField(max_length=16, blank=True)
+    call_alert_text = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     last_activity_at = models.DateTimeField(default=timezone.now)
 
@@ -348,3 +350,95 @@ class SavedReply(models.Model):
     title = models.CharField(max_length=120)
     body = models.TextField()
     created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+
+
+class RememberedNumber(models.Model):
+    person = models.ForeignKey(CustomerPerson, on_delete=models.CASCADE, related_name="remembered_numbers")
+    digits = models.CharField(max_length=32, unique=True)
+    phone = models.CharField(max_length=64)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class PhoneCall(models.Model):
+    class Status(models.TextChoices):
+        RINGING = "ringing", "Ringing"
+        ANSWERED = "answered", "Answered"
+        ENDED = "ended", "Ended"
+        VOICEMAIL = "voicemail", "Voicemail"
+        MISSED = "missed", "Missed"
+        BUSY = "busy", "Busy"
+        CLOSED = "closed", "Closed"
+
+    ticket = models.ForeignKey(Ticket, null=True, blank=True, on_delete=models.SET_NULL, related_name="phone_calls")
+    entry = models.OneToOneField(TicketEntry, null=True, blank=True, on_delete=models.SET_NULL, related_name="phone_call")
+    person = models.ForeignKey(CustomerPerson, null=True, blank=True, on_delete=models.SET_NULL)
+    agent = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="phone_calls")
+    direction = models.CharField(max_length=16)
+    from_number = models.CharField(max_length=64, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.RINGING)
+    unmatched = models.BooleanField(default=False)
+    hidden = models.BooleanField(default=False)
+    hidden_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(default=timezone.now)
+    ring_until = models.DateTimeField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    length_seconds = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    result = models.CharField(max_length=16, blank=True)
+    recording = models.CharField(max_length=255, blank=True)
+    transcript = models.TextField(blank=True)
+    summary = models.TextField(blank=True)
+    summary_ready_at = models.DateTimeField(null=True, blank=True)
+    declined_by = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["-started_at", "-id"]
+
+
+class CalendarAccount(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="calendar_account")
+    provider = models.CharField(max_length=10, choices=[("google", "Google"), ("outlook", "Outlook")])
+    account_email = models.EmailField()
+    connected = models.BooleanField(default=True)
+    warning = models.CharField(max_length=255, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    access_token = models.TextField(blank=True)
+    refresh_token = models.TextField(blank=True)
+    token_expiry = models.DateTimeField(null=True, blank=True)
+
+
+class CalendarBusy(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="calendar_busy")
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    all_day = models.BooleanField(default=False)
+    busy = models.BooleanField(default=True)
+    source = models.CharField(max_length=16, default="debug")
+
+
+class MeetingProfile(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="meeting_profile")
+    use_team_hours = models.BooleanField(default=True)
+    meeting_hours = models.JSONField(default=standard_hours)
+    length_minutes = models.PositiveIntegerField(default=30)
+    gap_minutes = models.PositiveIntegerField(default=10)
+    earliest_hours = models.PositiveIntegerField(default=2)
+    furthest_days = models.PositiveIntegerField(default=14)
+
+
+class Meeting(models.Model):
+    ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="meetings")
+    person = models.ForeignKey(CustomerPerson, on_delete=models.PROTECT, related_name="meetings")
+    agent = models.ForeignKey(User, on_delete=models.PROTECT, related_name="meetings")
+    side = models.CharField(max_length=16)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    about = models.TextField()
+    invite_email = models.EmailField()
+    status = models.CharField(max_length=16, default="booked")
+    calendar_event_id = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["starts_at", "id"]
