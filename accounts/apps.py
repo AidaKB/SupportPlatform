@@ -30,8 +30,10 @@ def watch_due_ticket_mail():
         try:
             run_due_ticket_mail()
             from .board_services import mark_closed_portals, email_unanswered_tickets
+            from .meeting_invite import send_due_reminders
             mark_closed_portals()
             email_unanswered_tickets()
+            send_due_reminders()
         except Exception as error:
             print(f"Ticket mail check failed: {error}", file=sys.stderr)
         time.sleep(settings.TICKET_MAIL_CHECK_SECONDS)

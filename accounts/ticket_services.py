@@ -212,6 +212,8 @@ def entry_payload(entry, customer):
             data["recording"] = phone_call.recording
             data["transcript"] = phone_call.transcript
             data["summary"] = phone_call.summary or "summary coming"
+    if customer and entry.kind == TicketEntry.Kind.MEETING:
+        data["body"] = entry.body
     return data
 
 
@@ -247,7 +249,7 @@ def customer_detail(ticket):
         },
         "messages": customer_messages(ticket),
         "calls": [],
-        "meetings": [],
+        "meetings": __import__("accounts.meeting_room", fromlist=["ticket_meetings"]).ticket_meetings(ticket, customer=True),
         "last_activity_at": ticket.last_activity_at,
     }
 
@@ -291,6 +293,9 @@ def agent_detail(actor, ticket):
         },
         "earlier_tickets": earlier_tickets(ticket),
         "timeline": agent_timeline(ticket),
+        "meetings": __import__("accounts.meeting_room", fromlist=["ticket_meetings"]).ticket_meetings(ticket, customer=False),
+        "schedule_greyed": not __import__("accounts.meeting_services", fromlist=["calendar_ready"]).calendar_ready(actor),
+        "schedule_note": "" if __import__("accounts.meeting_services", fromlist=["calendar_ready"]).calendar_ready(actor) else "Connect your calendar first",
         "saved_replies": list(saved_replies_for(actor).values("id", "title", "body")),
     }
     return payload

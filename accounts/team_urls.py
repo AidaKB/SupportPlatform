@@ -8,6 +8,7 @@ from . import call_views
 from . import ticket_views
 from . import phone_views
 from . import meeting_views
+from . import meeting_room_views
 from . import team_views as views
 
 urlpatterns = [
@@ -85,6 +86,32 @@ urlpatterns = [
     path("meetings/calendar/disconnect/", meeting_views.CalendarDisconnect.as_view(), name="calendar-disconnect"),
     path("meetings/calendar/debug/busy/", meeting_views.CalendarBusyWrite.as_view(), name="calendar-debug-busy"),
     path("meetings/calendar/debug/disconnect/", meeting_views.CalendarDrop.as_view(), name="calendar-debug-drop"),
+    path("help/meetings/<int:meeting_id>/join/", meeting_room_views.HelpMeetingJoin.as_view(), name="help-meeting-join"),
+    path("meetings/link/<str:token>/", meeting_room_views.LinkMeeting.as_view(), name="meeting-link"),
+    path("meetings/link/<str:token>/change/", meeting_room_views.LinkMeetingChange.as_view(), name="meeting-link-change"),
+    path("meetings/link/<str:token>/cancel/", meeting_room_views.LinkMeetingCancel.as_view(), name="meeting-link-cancel"),
+    path("meetings/lobby/<str:lobby_token>/", meeting_room_views.LobbyStatus.as_view(), name="meeting-lobby"),
+    path("meetings/<int:meeting_id>/join/", meeting_room_views.AgentMeetingJoin.as_view(), name="meeting-join"),
+    path("meetings/<int:meeting_id>/lobby/<int:person_id>/", meeting_room_views.AgentLobbyDecide.as_view(), name="meeting-lobby-decide"),
+    path("meetings/<int:meeting_id>/invite/", meeting_room_views.AgentMeetingInvite.as_view(), name="meeting-invite"),
+    path("meetings/<int:meeting_id>/leave/", meeting_room_views.MeetingLeave.as_view(), name="meeting-leave"),
+    path("meetings/<int:meeting_id>/end/", meeting_room_views.MeetingEnd.as_view(), name="meeting-end"),
+    path("meetings/<int:meeting_id>/chat/", meeting_room_views.MeetingChatView.as_view(), name="meeting-chat"),
+    path("help/meetings/<int:meeting_id>/share/", meeting_room_views.MeetingShare.as_view(), name="help-meeting-share"),
+    path("help/meetings/<int:meeting_id>/share/stop/", meeting_room_views.MeetingStopShare.as_view(), name="help-meeting-share-stop"),
+    path("help/meetings/<int:meeting_id>/draw/stop/", meeting_room_views.MeetingStopDraw.as_view(), name="help-meeting-draw-stop"),
+    path("meetings/<int:meeting_id>/draw/", meeting_room_views.MeetingDraw.as_view(), name="meeting-draw"),
+    path("meetings/<int:meeting_id>/draw/customer/", meeting_room_views.MeetingDrawSwitch.as_view(), name="meeting-draw-customer"),
+    path("meetings/<int:meeting_id>/draw/undo/", meeting_room_views.MeetingUndo.as_view(), name="meeting-draw-undo"),
+    path("meetings/<int:meeting_id>/draw/clear/", meeting_room_views.MeetingClear.as_view(), name="meeting-draw-clear"),
+    path("meetings/<int:meeting_id>/record/", meeting_room_views.MeetingRecord.as_view(), name="meeting-record"),
+    path("meetings/<int:meeting_id>/record/stop/", meeting_room_views.MeetingStopRecord.as_view(), name="meeting-record-stop"),
+    path("meetings/<int:meeting_id>/summary/", meeting_room_views.MeetingSummary.as_view(), name="meeting-summary"),
+    path("meetings/<int:meeting_id>/change/", meeting_room_views.TicketMeetingChange.as_view(), name="meeting-change"),
+    path("meetings/<int:meeting_id>/cancel/", meeting_room_views.TicketMeetingCancel.as_view(), name="meeting-cancel"),
+    path("meetings/<int:meeting_id>/debug/recording/", meeting_room_views.DebugMeetingRecord.as_view(), name="meeting-debug-recording"),
+    path("tickets/<int:ticket_id>/meetings/now/", meeting_room_views.TicketMeetNow.as_view(), name="ticket-meet-now"),
+    path("tickets/<int:ticket_id>/meetings/schedule/", meeting_room_views.TicketSchedule.as_view(), name="ticket-meet-schedule"),
 ]
 
 for prefix, name in [("team/", "team"), ("distributors/<int:distributor_id>/team/", "distributor-team")]:
