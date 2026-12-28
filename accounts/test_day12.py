@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -306,6 +307,29 @@ class RetentionTests(Day12Base):
         self.assertFalse(PhoneCall.objects.filter(pk=due.pk).exists())
         self.assertFalse(default_storage.exists(stored))
         self.assertTrue(PhoneCall.objects.filter(pk=kept.pk).exists())
+
+    @override_settings(DEBUG=False)
+    def test_scheduler_deletes_due_data_when_debug_is_off(self):
+        old = recording_cutoff() - timedelta(days=1)
+        stored = self.store("prod-old.mp3")
+        call = PhoneCall.objects.create(
+            ticket=self.ticket(created_at=old), person=self.sam, direction="inbound",
+            status=PhoneCall.Status.ENDED, started_at=old, recording=stored,
+            transcript="Keep transcript", summary="Keep summary",
+        )
+        hidden = PhoneCall.objects.create(
+            direction="inbound", unmatched=True, hidden=True,
+            hidden_at=timezone.now() - timedelta(days=30, minutes=1),
+        )
+        self.client.force_login(self.root)
+        self.assertEqual(self.client.post(reverse("retention-debug-run")).status_code, 403)
+        with self.captureOnCommitCallbacks(execute=True):
+            call_command("run_scheduler", once=True)
+        call.refresh_from_db()
+        self.assertEqual((call.recording, call.transcript, call.summary), ("", "Keep transcript", "Keep summary"))
+        self.assertIsNotNone(call.recording_deleted_at)
+        self.assertFalse(default_storage.exists(stored))
+        self.assertFalse(PhoneCall.objects.filter(pk=hidden.pk).exists())
 
     def delete_url(self, person=None):
         return reverse("customer-delete-data", args=[self.org.pk, (person or self.sam).pk])

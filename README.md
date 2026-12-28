@@ -20,6 +20,14 @@ docker compose up -d --wait postgres redis
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
+در محیط عملیاتی `DEBUG` خاموش است و `runserver` حلقهٔ زمان‌بند را راه نمی‌اندازد. کنار فرایند وب، این دستور را همیشه روشن نگه دارید:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py run_scheduler
+```
+
+برای یک اجرای دستی: `.\.venv\Scripts\python.exe manage.py run_scheduler --once`
+
 PostgreSQL 17 روی `127.0.0.1:5433` بالا می‌آید. نام پیش‌فرض دیتابیس `ff360_support` است. مقادیر `POSTGRES_*` را می‌توان در `.env` عوض کرد. کاربر دیتابیس باید بتواند دیتابیس تست Django را بسازد.
 
 در حالت `DEBUG`، Swagger روی `http://127.0.0.1:8000/api/docs/` است. Redis روی `127.0.0.1:6379` پیام زندهٔ چت را بین popup و صفحهٔ کارشناس جابه‌جا می‌کند. اگر `AWS_ACCESS_KEY_ID` و `AWS_SECRET_ACCESS_KEY` در `.env` باشند، ایمیل با Amazon SES فرستاده می‌شود. وگرنه متن ایمیل در ترمینال `runserver` چاپ می‌شود. مبدأ لینک‌ها با `FF360_PORTAL_ORIGIN` تنظیم می‌شود و پیش‌فرضش `http://127.0.0.1:8000` است. فایل‌های تیکت زیر `media/` ذخیره می‌شوند.
@@ -171,7 +179,7 @@ PostgreSQL 17 روی `127.0.0.1:5433` بالا می‌آید. نام پیش‌ف
 | `GET /api/retention/` | مدیر FF360 | قواعد نگهداری داده |
 | `POST /api/retention/debug/run/` | مدیر FF360، فقط `DEBUG` | اجرای فوری پاک‌سازی نگهداری |
 
-ضبط تماس، ضبط جلسه و voicemail بعد از دو سال حذف می‌شوند و رونوشت و خلاصه می‌مانند. تماس `Not a customer` بعد از ۳۰ روز حذف می‌شود. این کار در حلقهٔ `runserver` و با `manage.py apply_retention` انجام می‌شود.
+ضبط تماس، ضبط جلسه و voicemail بعد از دو سال حذف می‌شوند و رونوشت و خلاصه می‌مانند. تماس `Not a customer` بعد از ۳۰ روز حذف می‌شود. در `DEBUG` حلقهٔ `runserver` این کار را چک می‌کند. در محیط عملیاتی `manage.py run_scheduler` باید جدا اجرا شود و هر `FF360_SCHEDULER_SECONDS` ثانیه، پیش‌فرض ۶۰، موارد سررسیدشده را پاک کند. اجرای دستی با `manage.py apply_retention` یا `manage.py run_scheduler --once` هم ممکن است.
 
 ## چه چیزهایی هنوز ساخته نشده
 
