@@ -417,7 +417,7 @@ def save_summary(user, meeting, summary):
 
 
 def attach_debug_recording(meeting, recording, transcript):
-    item = meeting.recordings.order_by("-id").first()
+    item = meeting.recordings.filter(recording_deleted_at__isnull=True).order_by("-id").first()
     if item is None:
         item = MeetingRecording.objects.create(meeting=meeting)
     item.recording = recording or item.recording or f"meeting-{meeting.pk}.mp4"
@@ -438,8 +438,14 @@ def meeting_ticket_payload(meeting, customer):
         line = f"Cancelled by {meeting.cancelled_by or meeting.agent.full_name} · Book another"
     if customer:
         return {"id": meeting.pk, "line": line}
+    from .retention_services import recording_text
     recordings = [
-        {"id": item.pk, "recording": item.recording, "transcript": item.transcript or "transcript coming"}
+        {
+            "id": item.pk,
+            "recording": recording_text(item),
+            "recording_deleted": bool(item.recording_deleted_at),
+            "transcript": item.transcript or "transcript coming",
+        }
         for item in meeting.recordings.all()
     ]
     return {

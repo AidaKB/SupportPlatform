@@ -20,6 +20,14 @@ docker compose up -d --wait postgres redis
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
+در محیط عملیاتی `DEBUG` خاموش است و `runserver` حلقهٔ زمان‌بند را راه نمی‌اندازد. کنار فرایند وب، این دستور را همیشه روشن نگه دارید:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py run_scheduler
+```
+
+برای یک اجرای دستی: `.\.venv\Scripts\python.exe manage.py run_scheduler --once`
+
 PostgreSQL 17 روی `127.0.0.1:5433` بالا می‌آید. نام پیش‌فرض دیتابیس `ff360_support` است. مقادیر `POSTGRES_*` را می‌توان در `.env` عوض کرد. کاربر دیتابیس باید بتواند دیتابیس تست Django را بسازد.
 
 در حالت `DEBUG`، Swagger روی `http://127.0.0.1:8000/api/docs/` است. Redis روی `127.0.0.1:6379` پیام زندهٔ چت را بین popup و صفحهٔ کارشناس جابه‌جا می‌کند. اگر `AWS_ACCESS_KEY_ID` و `AWS_SECRET_ACCESS_KEY` در `.env` باشند، ایمیل با Amazon SES فرستاده می‌شود. وگرنه متن ایمیل در ترمینال `runserver` چاپ می‌شود. مبدأ لینک‌ها با `FF360_PORTAL_ORIGIN` تنظیم می‌شود و پیش‌فرضش `http://127.0.0.1:8000` است. فایل‌های تیکت زیر `media/` ذخیره می‌شوند.
@@ -161,6 +169,18 @@ PostgreSQL 17 روی `127.0.0.1:5433` بالا می‌آید. نام پیش‌ف
 
 دعوت جلسه، ورود، Meet now، Schedule، تغییر و لغو ساخته شده‌اند. اتاق جلسه وضعیت افراد، لابی، اشتراک صفحه، ترسیم، چت و ضبط را در بک‌اند نگه می‌دارد. سرویس ویدئو و سرویس ضبط/رونوشت هنوز انتخاب نشده‌اند؛ در `DEBUG` مدیر FF360 با `POST /api/meetings/<id>/debug/recording/` فایل و رونوشت آزمایشی روی تیکت می‌گذارد.
 
+## تاریخچهٔ سازمان و نگهداری داده
+
+| روش و مسیر | چه کسی | کاربرد |
+|---|---|---|
+| `GET /api/customers/<id>/history/` | کارمند مجاز | شمارنده‌ها و تب‌های تیکت، تماس، جلسه و افراد، فقط در محدودهٔ دسترسی همان کارمند |
+| `GET /api/customers/<id>/people/<person_id>/delete-data/` | مدیر FF360 | متن تأیید حذف و هشدار تیکت باز |
+| `POST /api/customers/<id>/people/<person_id>/delete-data/` | مدیر FF360 | `{"confirm": true}` همهٔ داده‌های آن شخص را برای همیشه حذف می‌کند |
+| `GET /api/retention/` | مدیر FF360 | قواعد نگهداری داده |
+| `POST /api/retention/debug/run/` | مدیر FF360، فقط `DEBUG` | اجرای فوری پاک‌سازی نگهداری |
+
+ضبط تماس، ضبط جلسه و voicemail بعد از دو سال حذف می‌شوند و رونوشت و خلاصه می‌مانند. تماس `Not a customer` بعد از ۳۰ روز حذف می‌شود. در `DEBUG` حلقهٔ `runserver` این کار را چک می‌کند. در محیط عملیاتی `manage.py run_scheduler` باید جدا اجرا شود و هر `FF360_SCHEDULER_SECONDS` ثانیه، پیش‌فرض ۶۰، موارد سررسیدشده را پاک کند. اجرای دستی با `manage.py apply_retention` یا `manage.py run_scheduler --once` هم ممکن است.
+
 ## چه چیزهایی هنوز ساخته نشده
 
-تاریخچهٔ سازمان، قرارداد واقعی هویت CMS و Tile Design، سرویس تلفن FieldFlow360، سرویس ویدئو و سرویس ضبط/رونوشت جلسه در این نسخه نیستند. مسیرهای `debug` فقط برای تست محلی‌اند.
+قرارداد واقعی هویت CMS و Tile Design، سرویس تلفن FieldFlow360، سرویس ویدئو و سرویس ضبط/رونوشت جلسه در این نسخه نیستند. مسیرهای `debug` فقط برای تست محلی‌اند.

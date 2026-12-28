@@ -71,10 +71,11 @@ def email_due_closed_popup_replies():
 
 def run_due_ticket_mail():
     from .call_services import close_due_ff360_calls
-    from .phone_services import expire_rings, fill_due_summaries, purge_hidden_calls
+    from .phone_services import expire_rings, fill_due_summaries
+    from .retention_services import apply_retention
     expire_rings()
     fill_due_summaries()
-    purge_hidden_calls()
+    apply_retention()
     return close_due_waiting_tickets(), email_due_closed_popup_replies(), close_due_ff360_calls()
 
 
@@ -209,7 +210,9 @@ def entry_payload(entry, customer):
         if phone_call:
             data["notes"] = phone_call.notes
             data["result"] = phone_call.result
-            data["recording"] = phone_call.recording
+            from .retention_services import recording_text
+            data["recording"] = recording_text(phone_call)
+            data["recording_deleted"] = bool(phone_call.recording_deleted_at)
             data["transcript"] = phone_call.transcript
             data["summary"] = phone_call.summary or "summary coming"
     if customer and entry.kind == TicketEntry.Kind.MEETING:
@@ -256,6 +259,8 @@ def customer_detail(ticket):
 
 def agent_detail(actor, ticket):
     apply_timers(ticket)
+    from .retention_services import expire_recordings
+    expire_recordings([ticket.pk])
     person = ticket.person
     organization = ticket.customer
     writable = can_write(actor, ticket)
@@ -286,12 +291,13 @@ def agent_detail(actor, ticket):
             "email": person.email,
             "phone": person.phone,
             "organization": organization.name if organization else "",
+            "organization_id": ticket.customer_id,
             "products": organization.products if organization else [],
             "seats": None,
             "distributor": organization.distributor.name if organization and organization.distributor_id else None,
             "local_time": person_local_time(person),
         },
-        "earlier_tickets": earlier_tickets(ticket),
+        "earlier_tickets": earlier_tickets(actor, ticket),
         "timeline": agent_timeline(ticket),
         "meetings": __import__("accounts.meeting_room", fromlist=["ticket_meetings"]).ticket_meetings(ticket, customer=False),
         "schedule_greyed": not __import__("accounts.meeting_services", fromlist=["calendar_ready"]).calendar_ready(actor),
@@ -307,10 +313,10 @@ def person_local_time(person):
     return timezone.now().astimezone(ZoneInfo(zone)).isoformat()
 
 
-def earlier_tickets(ticket):
+def earlier_tickets(actor, ticket):
     if not ticket.person_id:
         return []
-    rows = Ticket.objects.filter(person_id=ticket.person_id).exclude(pk=ticket.pk).order_by("-last_activity_at")[:10]
+    rows = Ticket.visible_to(actor).filter(person_id=ticket.person_id).exclude(pk=ticket.pk).order_by("-last_activity_at")[:10]
     return [{"id": item.pk, "number": item.number, "subject": item.subject, "status": item.status} for item in rows]
 
 

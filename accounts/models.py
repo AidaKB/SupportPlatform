@@ -388,6 +388,7 @@ class PhoneCall(models.Model):
     notes = models.TextField(blank=True)
     result = models.CharField(max_length=16, blank=True)
     recording = models.CharField(max_length=255, blank=True)
+    recording_deleted_at = models.DateTimeField(null=True, blank=True)
     transcript = models.TextField(blank=True)
     summary = models.TextField(blank=True)
     summary_ready_at = models.DateTimeField(null=True, blank=True)
@@ -500,4 +501,5 @@ class MeetingRecording(models.Model):
     started_at = models.DateTimeField(default=timezone.now)
     ended_at = models.DateTimeField(null=True, blank=True)
     recording = models.CharField(max_length=255, blank=True)
+    recording_deleted_at = models.DateTimeField(null=True, blank=True)
     transcript = models.TextField(blank=True)

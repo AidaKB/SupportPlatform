@@ -215,6 +215,7 @@ def finish_unanswered(call, status, spoken, voicemail_text=""):
     )
     if voicemail_text:
         call.status = PhoneCall.Status.VOICEMAIL
+        call.recording = call.recording or "recorded"
         call.transcript = voicemail_text
     elif status in (PhoneCall.Status.BUSY, PhoneCall.Status.CLOSED):
         call.status = status
@@ -443,15 +444,20 @@ def link_unmatched(actor, call_id, data):
     return call
 
 
+@transaction.atomic
 def purge_hidden_calls():
+    from .retention_services import delete_stored_files, stored_recording
     cutoff = timezone.now() - UNMATCHED_KEEP
-    return PhoneCall.objects.filter(hidden=True, hidden_at__lte=cutoff).delete()[0]
+    due = PhoneCall.objects.filter(hidden=True, hidden_at__lte=cutoff)
+    delete_stored_files([stored_recording(name) for name in due.values_list("recording", flat=True)])
+    return due.delete()[0]
 
 
 def fill_due_summaries():
     ready = 0
     for call in PhoneCall.objects.filter(status=PhoneCall.Status.ENDED, summary="", summary_ready_at__lte=timezone.now()):
-        call.recording = call.recording or "recorded"
+        if not call.recording_deleted_at:
+            call.recording = call.recording or "recorded"
         call.transcript = call.transcript or call.notes or "Transcript coming from the phone service."
         call.summary = call.summary or "Call summary coming from the phone service."
         call.save(update_fields=["recording", "transcript", "summary"])
@@ -461,6 +467,7 @@ def fill_due_summaries():
 
 
 def call_payload(call):
+    from .retention_services import recording_text
     return {
         "id": call.pk,
         "status": call.status,
@@ -472,7 +479,8 @@ def call_payload(call):
         "length_seconds": call.length_seconds,
         "notes": call.notes,
         "result": call.result,
-        "recording": call.recording,
+        "recording": recording_text(call),
+        "recording_deleted": bool(call.recording_deleted_at),
         "transcript": call.transcript,
         "summary": call.summary or ("summary coming" if call.status == PhoneCall.Status.ENDED else ""),
         "unmatched": call.unmatched,
