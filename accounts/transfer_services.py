@@ -107,6 +107,8 @@ def transfer_ticket(ticket, note, reason, actor=None, by_customer=False):
         )
     notify_available(ticket, "transferred", f"#{ticket.number} · transferred from {ticket.origin.name if ticket.origin_id else 'FieldFlow360'}")
     from .chat_live import publish_board, publish_later
+    from .meeting_invite import move_ticket_meetings
+    move_ticket_meetings(ticket, CustomerOrganization.DefaultSide.FF360, None)
     for entry in ticket.entries.order_by("-id")[:4]:
         publish_later(entry)
     publish_board(ticket)

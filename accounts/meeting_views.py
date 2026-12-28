@@ -26,6 +26,7 @@ class SettingsWrite(serializers.Serializer):
     gap_minutes = serializers.IntegerField(required=False, min_value=0)
     earliest_hours = serializers.IntegerField(required=False, min_value=0)
     furthest_days = serializers.IntegerField(required=False, min_value=1)
+    record_every_meeting = serializers.BooleanField(required=False)
 
 
 class ConnectWrite(serializers.Serializer):

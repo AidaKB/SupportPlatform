@@ -151,6 +151,15 @@ def sync_busy(user, days=14):
     account.save(update_fields=["checked_at", "warning"])
 
 
+def _event_body(meeting):
+    return {
+        "summary": f"Meeting with {meeting.person.name}",
+        "description": f"{meeting.about}\nTicket #{meeting.ticket.number}",
+        "start": {"dateTime": meeting.starts_at.isoformat()},
+        "end": {"dateTime": meeting.ends_at.isoformat()},
+    }
+
+
 def write_meeting(meeting):
     account = CalendarAccount.objects.filter(user=meeting.agent, provider="google", connected=True).first()
     if account is None or not account.refresh_token:
@@ -158,12 +167,37 @@ def write_meeting(meeting):
     token = refresh_access(account)
     payload = _request(
         "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-        {
-            "summary": f"Meeting with {meeting.person.name}",
-            "description": f"{meeting.about}\nTicket #{meeting.ticket.number}",
-            "start": {"dateTime": meeting.starts_at.isoformat()},
-            "end": {"dateTime": meeting.ends_at.isoformat()},
-        },
+        _event_body(meeting),
         {"Authorization": f"Bearer {token}"},
     )
     return payload.get("id") or ""
+
+
+def update_meeting(meeting):
+    if not meeting.calendar_event_id:
+        return write_meeting(meeting)
+    account = CalendarAccount.objects.filter(user=meeting.agent, provider="google", connected=True).first()
+    if account is None or not account.refresh_token:
+        return meeting.calendar_event_id
+    token = refresh_access(account)
+    _request(
+        f"https://www.googleapis.com/calendar/v3/calendars/primary/events/{meeting.calendar_event_id}",
+        _event_body(meeting),
+        {"Authorization": f"Bearer {token}"},
+        method="PATCH",
+    )
+    return meeting.calendar_event_id
+
+
+def delete_meeting(meeting):
+    if not meeting.calendar_event_id:
+        return
+    account = CalendarAccount.objects.filter(user=meeting.agent, provider="google", connected=True).first()
+    if account is None or not account.refresh_token:
+        return
+    token = refresh_access(account)
+    _request(
+        f"https://www.googleapis.com/calendar/v3/calendars/primary/events/{meeting.calendar_event_id}",
+        headers={"Authorization": f"Bearer {token}"},
+        method="DELETE",
+    )

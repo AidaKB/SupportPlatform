@@ -134,6 +134,8 @@ def edit_member(actor, distributor_id, kind, pk, data):
             CalendarAccount.objects.filter(user=item).update(connected=False, warning="Your calendar is disconnected. Reconnect")
             Ticket.objects.filter(assignee=item).exclude(status__in=FINISHED).update(
                 status=Ticket.Status.NEW, assignee=None)
+            from .meeting_invite import move_agent_meetings
+            move_agent_meetings(item)
     item.role = role
     item.booking_enabled = data.get("booking_enabled", item.booking_enabled)
     item.save()

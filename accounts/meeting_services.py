@@ -55,6 +55,7 @@ def settings_payload(user):
         "gap_minutes": profile.gap_minutes,
         "earliest_hours": profile.earliest_hours,
         "furthest_days": profile.furthest_days,
+        "record_every_meeting": profile.record_every_meeting,
     }
 
 
@@ -66,7 +67,7 @@ def save_settings(user, data):
             raise ValidationError({"booking_enabled": "Customers cannot book you until your calendar is connected."})
         user.booking_enabled = data["booking_enabled"]
         user.save(update_fields=["booking_enabled"])
-    for field in ("use_team_hours", "meeting_hours", "length_minutes", "gap_minutes", "earliest_hours", "furthest_days"):
+    for field in ("use_team_hours", "meeting_hours", "length_minutes", "gap_minutes", "earliest_hours", "furthest_days", "record_every_meeting"):
         if field in data:
             setattr(profile, field, data[field])
     profile.save()
@@ -164,6 +165,31 @@ def write_calendar_meeting(meeting):
         from .outlook_calendar import write_meeting
         return write_meeting(meeting)
     return ""
+
+
+def update_calendar_meeting(meeting):
+    account = account_for(meeting.agent)
+    if account is None or not account.connected or not account.refresh_token:
+        return meeting.calendar_event_id
+    if account.provider == "google":
+        from .google_calendar import update_meeting
+        return update_meeting(meeting)
+    if account.provider == "outlook":
+        from .outlook_calendar import update_meeting
+        return update_meeting(meeting)
+    return meeting.calendar_event_id
+
+
+def delete_calendar_meeting(meeting):
+    account = account_for(meeting.agent)
+    if account is None or not account.connected or not account.refresh_token:
+        return
+    if account.provider == "google":
+        from .google_calendar import delete_meeting
+        delete_meeting(meeting)
+    elif account.provider == "outlook":
+        from .outlook_calendar import delete_meeting
+        delete_meeting(meeting)
 
 
 def connect_calendar(user, provider, account_email):
@@ -394,7 +420,9 @@ def book_meeting(person, side, start, about, email, confirm=False):
     except ValidationError:
         mark_disconnected(chosen)
     from .chat_live import publish_board
+    from .meeting_invite import after_booked
     publish_board(ticket)
+    after_booked(meeting)
     return meeting
 
 
@@ -437,8 +465,11 @@ def meeting_payload(meeting, zone_name=None):
         "time": local.strftime("%H:%M"),
         "agent": meeting.agent.full_name,
         "join": f"/help/meetings/{meeting.pk}/",
-        "invite": f"Invite + calendar file sent to {meeting.invite_email}",
+        "invite": "" if meeting.kind == "meet_now" else f"Invite + calendar file sent to {meeting.invite_email}",
         "about": meeting.about,
+        "join_token": meeting.join_token,
+        "status": meeting.status,
+        "kind": meeting.kind,
     }
 
 

@@ -287,6 +287,7 @@ class TicketEntry(models.Model):
         STATUS = "status", "Status change"
         TRANSFER = "transfer", "Transfer"
         CALL = "call", "Call"
+        MEETING = "meeting", "Meeting"
 
     ticket = models.ForeignKey(Ticket, on_delete=models.CASCADE, related_name="entries")
     kind = models.CharField(max_length=10, choices=Kind.choices)
@@ -425,6 +426,7 @@ class MeetingProfile(models.Model):
     gap_minutes = models.PositiveIntegerField(default=10)
     earliest_hours = models.PositiveIntegerField(default=2)
     furthest_days = models.PositiveIntegerField(default=14)
+    record_every_meeting = models.BooleanField(default=True)
 
 
 class Meeting(models.Model):
@@ -437,8 +439,65 @@ class Meeting(models.Model):
     about = models.TextField()
     invite_email = models.EmailField()
     status = models.CharField(max_length=16, default="booked")
+    kind = models.CharField(max_length=16, default="booked")
     calendar_event_id = models.CharField(max_length=255, blank=True)
+    join_token = models.CharField(max_length=64, unique=True, null=True, blank=True)
+    previous_join_token = models.CharField(max_length=64, blank=True)
+    cancelled_by = models.CharField(max_length=255, blank=True)
+    room_opened_at = models.DateTimeField(null=True, blank=True)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    customer_joined_at = models.DateTimeField(null=True, blank=True)
+    agent_joined_at = models.DateTimeField(null=True, blank=True)
+    empty_since = models.DateTimeField(null=True, blank=True)
+    last_drop_at = models.DateTimeField(null=True, blank=True)
+    notice_shown_at = models.DateTimeField(null=True, blank=True)
+    recording_active = models.BooleanField(default=False)
+    customer_can_draw = models.BooleanField(default=False)
+    drawing_stopped = models.BooleanField(default=False)
+    share_mode = models.CharField(max_length=16, blank=True)
+    summary = models.TextField(blank=True)
+    screen_shared = models.BooleanField(default=False)
+    reminder_hour_sent_at = models.DateTimeField(null=True, blank=True)
+    reminder_soon_sent_at = models.DateTimeField(null=True, blank=True)
+    card_red = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ["starts_at", "id"]
+
+
+class MeetingPerson(models.Model):
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="people")
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.PROTECT)
+    person = models.ForeignKey(CustomerPerson, null=True, blank=True, on_delete=models.PROTECT)
+    name = models.CharField(max_length=255)
+    email = models.EmailField(blank=True)
+    role = models.CharField(max_length=16)
+    status = models.CharField(max_length=16, default="waiting")
+    lobby_token = models.CharField(max_length=64, blank=True)
+    joined_at = models.DateTimeField(null=True, blank=True)
+    left_at = models.DateTimeField(null=True, blank=True)
+
+
+class MeetingDrawing(models.Model):
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="drawings")
+    author_name = models.CharField(max_length=255)
+    tool = models.CharField(max_length=16)
+    color = models.CharField(max_length=16)
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class MeetingChat(models.Model):
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="chats")
+    author_name = models.CharField(max_length=255)
+    body = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+
+class MeetingRecording(models.Model):
+    meeting = models.ForeignKey(Meeting, on_delete=models.CASCADE, related_name="recordings")
+    started_at = models.DateTimeField(default=timezone.now)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    recording = models.CharField(max_length=255, blank=True)
+    transcript = models.TextField(blank=True)
