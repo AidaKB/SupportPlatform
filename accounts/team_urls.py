@@ -1,6 +1,7 @@
 ﻿from django.urls import path
 
 from . import customer_views
+from . import history_views
 from . import help_views
 from . import hours_views
 from . import board_views
@@ -31,6 +32,13 @@ urlpatterns = [
     path("customers/", customer_views.CustomerList.as_view(), name="customers"),
     path("customers/assign/", customer_views.CustomerAssignMany.as_view(), name="customers-assign"),
     path("customers/<int:customer_id>/", customer_views.CustomerDetails.as_view(), name="customer-details"),
+    path("customers/<int:customer_id>/history/", history_views.CustomerHistory.as_view(), name="customer-history"),
+    path(
+        "customers/<int:customer_id>/people/<int:person_id>/delete-data/",
+        history_views.DeletePersonData.as_view(), name="customer-delete-data",
+    ),
+    path("retention/", history_views.RetentionPolicy.as_view(), name="retention"),
+    path("retention/debug/run/", history_views.RetentionDebugRun.as_view(), name="retention-debug-run"),
     path("help/fallback/", help_views.HelpFallback.as_view(), name="help-fallback"),
     path("help/", help_views.HelpBootstrap.as_view(), name="help"),
     path("help/how/", help_views.HelpHow.as_view(), name="help-how"),
