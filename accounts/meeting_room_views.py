@@ -98,8 +98,9 @@ class HelpMeetingJoin(HelpView):
         meeting = meeting_or_404(meeting_id)
         if meeting.person_id != self.person(request).pk:
             raise PermissionDenied()
-        state, message = join_window(meeting)
-        payload = meeting_payload(meeting, meeting.person.time_zone)
+        zone = meeting.person.time_zone
+        state, message = join_window(meeting, zone_name=zone)
+        payload = meeting_payload(meeting, zone)
         payload.update({"state": state, "message": message, "join_opens_note": message})
         if state == "open" and meeting.room_opened_at:
             payload["room"] = room_payload(meeting)

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.core import mail
 from django.test import override_settings
@@ -7,6 +8,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from .help_auth import TOKEN_HEADER, issue_help_token
+from .meeting_room import join_window
 from .models import CustomerOrganization, CustomerPerson, Distributor, Meeting, Role, Ticket, User
 
 
@@ -99,6 +101,42 @@ class Day10Tests(APITestCase):
         self.assertEqual(now.status_code, 201)
         chat = self.client.get(reverse("help-conversation", args=[ticket.pk]), **self.sam_headers)
         self.assertTrue(any("invites you to a video meeting" in item["body"] for item in chat.data["messages"]))
+
+    def test_invite_text_is_empty_for_meet_now_only(self):
+        meeting, booked = self.book()
+        sent = "Invite + calendar file sent to sam@keller.test"
+        self.assertEqual(booked.data["invite"], sent)
+        preview = self.client.get(reverse("help-meeting-join", args=[meeting.pk]), **self.sam_headers)
+        self.assertEqual(preview.data["invite"], sent)
+
+        self.client.force_login(self.tom)
+        now = self.client.post(reverse("ticket-meet-now", args=[meeting.ticket_id]))
+        self.assertEqual(now.status_code, 201)
+        self.assertEqual(now.data["kind"], "meet_now")
+        self.assertEqual(now.data["invite"], "")
+        preview = self.client.get(reverse("help-meeting-join", args=[now.data["id"]]), **self.sam_headers)
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(preview.data["invite"], "")
+
+    def test_join_opens_message_uses_customer_time_zone(self):
+        meeting, _ = self.book()
+        self.sam.time_zone = "Asia/Tehran"
+        self.sam.save(update_fields=["time_zone"])
+        opens = meeting.starts_at - timedelta(minutes=10)
+        expected = f"Your meeting opens at {opens.astimezone(ZoneInfo('Asia/Tehran')).strftime('%H:%M')}"
+
+        early = self.client.get(reverse("help-meeting-join", args=[meeting.pk]), **self.sam_headers)
+        self.assertEqual(early.data["message"], expected)
+        self.assertEqual(early.data["join_opens_note"], expected)
+        link = self.client.get(reverse("meeting-link", args=[meeting.join_token]))
+        self.assertEqual(link.data["message"], expected)
+        agent = self.client.get(reverse("meeting-join", args=[meeting.pk]))
+        self.assertEqual(agent.data["message"], expected)
+
+        meeting.refresh_from_db()
+        self.assertEqual(join_window(meeting, zone_name="")[1], expected)
+        override = f"Your meeting opens at {opens.astimezone(ZoneInfo('Asia/Tokyo')).strftime('%H:%M')}"
+        self.assertEqual(join_window(meeting, zone_name="Asia/Tokyo")[1], override)
 
     def test_cancel_change_and_transfer_moves_meeting(self):
         meeting, _ = self.book()

@@ -465,7 +465,7 @@ def meeting_payload(meeting, zone_name=None):
         "time": local.strftime("%H:%M"),
         "agent": meeting.agent.full_name,
         "join": f"/help/meetings/{meeting.pk}/",
-        "invite": f"Invite + calendar file sent to {meeting.invite_email}",
+        "invite": "" if meeting.kind == "meet_now" else f"Invite + calendar file sent to {meeting.invite_email}",
         "about": meeting.about,
         "join_token": meeting.join_token,
         "status": meeting.status,

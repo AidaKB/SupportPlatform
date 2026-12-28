@@ -1,5 +1,6 @@
 import secrets
 from datetime import timedelta
+from zoneinfo import ZoneInfo
 
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -24,7 +25,7 @@ def refresh_room(meeting):
     return meeting
 
 
-def join_window(meeting, now=None):
+def join_window(meeting, now=None, zone_name=None):
     now = now or timezone.now()
     if meeting.status == "cancelled":
         return "cancelled", f"Cancelled by {meeting.cancelled_by or meeting.agent.full_name} · Book another"
@@ -41,8 +42,9 @@ def join_window(meeting, now=None):
     elif meeting.kind != "meet_now":
         closes = min(closes, meeting.ends_at)
     if now < opens:
-        local = opens.astimezone(meeting.starts_at.tzinfo)
-        return "early", f"Your meeting opens at {opens.strftime('%H:%M')}"
+        zone = ZoneInfo(zone_name or meeting.person.time_zone or "UTC")
+        local = opens.astimezone(zone)
+        return "early", f"Your meeting opens at {local.strftime('%H:%M')}"
     if now > closes and meeting.room_opened_at is None:
         return "ended", "This meeting has ended · Book another"
     if now > meeting.starts_at + MAX_AFTER_START:
