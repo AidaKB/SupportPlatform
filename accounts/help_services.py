@@ -80,8 +80,7 @@ def can_book(side, distributor):
 
 def side_phone(side, distributor):
     if side == CustomerOrganization.DefaultSide.FF360:
-        number = (FieldFlow360Hours.load().phone or "").strip()
-        return number or FF360_PHONE
+        return (FieldFlow360Hours.load().phone or "").strip()
     return (distributor.phone or "").strip()
 
 

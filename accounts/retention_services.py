@@ -9,7 +9,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .models import (
     CallLog, CustomerOrganization, CustomerPerson, Meeting, MeetingPerson, MeetingRecording,
-    PhoneCall, RememberedNumber, Role, Ticket, TicketEntry, TicketFile,
+    PhoneCall, PhoneRecording, RememberedNumber, Role, Ticket, TicketEntry, TicketFile,
 )
 
 RECORDING_YEARS = 2
@@ -55,6 +55,12 @@ def stored_recording(reference):
     return name
 
 
+def call_files(calls):
+    names = list(calls.values_list("recording", flat=True))
+    names += PhoneRecording.objects.filter(call__in=calls).values_list("file", flat=True)
+    return list(dict.fromkeys(stored_recording(name) for name in names))
+
+
 def delete_stored_files(names):
     names = [name for name in names if name]
 
@@ -80,8 +86,9 @@ def expire_recordings(ticket_ids=None):
     if ticket_ids is not None:
         calls = calls.filter(ticket_id__in=ticket_ids)
         meetings = meetings.filter(meeting__ticket_id__in=ticket_ids)
-    files = [stored_recording(name) for name in calls.values_list("recording", flat=True)]
+    files = call_files(calls)
     files += [stored_recording(name) for name in meetings.values_list("recording", flat=True)]
+    PhoneRecording.objects.filter(call__in=calls).delete()
     call_count = calls.update(recording="", recording_deleted_at=now)
     meeting_count = meetings.update(recording="", recording_deleted_at=now)
     delete_stored_files(files)
@@ -90,6 +97,8 @@ def expire_recordings(ticket_ids=None):
 
 def apply_retention():
     from .phone_services import purge_hidden_calls
+    from .quo_services import purge_deliveries
+    purge_deliveries()
     hidden = purge_hidden_calls()
     calls, meetings = expire_recordings()
     return {
@@ -172,7 +181,7 @@ def delete_person_data(actor, customer_id, person_id, confirm):
             Q(ticket_id__in=ticket_ids) | Q(author_person=person) | Q(pk__in=call_entry_ids),
         )
         files = list(TicketFile.objects.filter(entry__in=entries).values_list("file", flat=True))
-        files += [stored_recording(name) for name in calls.values_list("recording", flat=True)]
+        files += call_files(calls)
         files += [
             stored_recording(name)
             for name in MeetingRecording.objects.filter(meeting__in=meetings).values_list("recording", flat=True)

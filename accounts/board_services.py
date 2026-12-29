@@ -270,17 +270,45 @@ def board_payload(actor, params):
     return payload
 
 
-def list_rows(actor, params):
-    zone = side_zone(actor)
-    tickets = apply_filters(actor, board_tickets(actor), params)
+def sorted_tickets(actor, tickets, params):
+    tickets = apply_filters(actor, tickets, params)
     sort = params.get("sort") or "-last_activity"
     descending = sort.startswith("-")
     key = sort[1:] if descending else sort
     if key not in SORTS:
         raise ValidationError({"sort": "Sort by a list column."})
     order = ("-" if descending else "") + SORTS[key]
+    return tickets.order_by(order, "-pk")
+
+
+def list_rows(actor, params):
+    return rows_for(actor, sorted_tickets(actor, board_tickets(actor), params))
+
+
+def closed_page(actor, params):
+    from .customer_services import page_customers
+    from .ticket_services import SOLVED_REOPEN
+    now = timezone.now()
+    tickets = board_tickets(actor)
+    # Solved tickets past the reopen window are closed even if nobody opened them since.
+    Ticket.objects.filter(
+        pk__in=tickets.filter(status=Ticket.Status.SOLVED, solved_at__lte=now - SOLVED_REOPEN).values("pk"),
+    ).update(status=Ticket.Status.CLOSED, closed_at=now, close_reason="solved")
+    page = page_customers(sorted_tickets(actor, tickets.filter(status=Ticket.Status.CLOSED), params), params)
+    closed = page["results"]
+    rows = rows_for(actor, closed)
+    for row, ticket in zip(rows, closed):
+        row["status"] = ticket.status
+        row["closed_at"] = ticket.closed_at
+        row["close_reason"] = ticket.close_reason
+    page["results"] = rows
+    return page
+
+
+def rows_for(actor, tickets):
+    zone = side_zone(actor)
     rows = []
-    for ticket in tickets.order_by(order, "-pk"):
+    for ticket in tickets:
         card = card_payload(actor, ticket, zone)
         status = ticket.status
         if transferred_away(actor, ticket):

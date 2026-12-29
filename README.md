@@ -165,9 +165,17 @@ PostgreSQL 17 روی `127.0.0.1:5433` بالا می‌آید. نام پیش‌ف
 
 ## تلفن یکپارچه و جلسه
 
-تماس داخل پورتال فقط برای FieldFlow360 است. تا وقتی سرویس تلفن انتخاب نشده، در `DEBUG` مدیر FF360 با `POST /api/fieldflow360/calls/debug/incoming/` تماس ورودی می‌سازد. اتصال واقعی Google با `GOOGLE_CLIENT_ID` و `GOOGLE_CLIENT_SECRET` کار می‌کند. اتصال واقعی Outlook با `OUTLOOK_CLIENT_ID` و `OUTLOOK_CLIENT_SECRET` کار می‌کند. اگر `account_email` فرستاده شود، در `DEBUG` هنوز تقویم آزمایشی وصل می‌شود.
+تماس داخل پورتال فقط برای FieldFlow360 است. برای آزمایش بدون سرویس تلفن، در `DEBUG` مدیر FF360 با `POST /api/fieldflow360/calls/debug/incoming/` تماس ورودی می‌سازد. اتصال واقعی Google با `GOOGLE_CLIENT_ID` و `GOOGLE_CLIENT_SECRET` کار می‌کند. اتصال واقعی Outlook با `OUTLOOK_CLIENT_ID` و `OUTLOOK_CLIENT_SECRET` کار می‌کند. اگر `account_email` فرستاده شود، در `DEBUG` هنوز تقویم آزمایشی وصل می‌شود.
 
-دعوت جلسه، ورود، Meet now، Schedule، تغییر و لغو ساخته شده‌اند. اتاق جلسه وضعیت افراد، لابی، اشتراک صفحه، ترسیم، چت و ضبط را در بک‌اند نگه می‌دارد. سرویس ویدئو و سرویس ضبط/رونوشت هنوز انتخاب نشده‌اند؛ در `DEBUG` مدیر FF360 با `POST /api/meetings/<id>/debug/recording/` فایل و رونوشت آزمایشی روی تیکت می‌گذارد.
+دعوت جلسه، ورود، Meet now، Schedule، تغییر و لغو ساخته شده‌اند. اتاق جلسه وضعیت افراد، لابی، اشتراک صفحه، ترسیم، چت و ضبط را در بک‌اند نگه می‌دارد. سرویس ویدئو و سرویس ضبط/رونوشت جلسه هنوز انتخاب نشده‌اند؛ در `DEBUG` مدیر FF360 با `POST /api/meetings/<id>/debug/recording/` فایل و رونوشت آزمایشی روی تیکت می‌گذارد.
+
+`GET /api/board/closed/` تیکت‌های بسته را با `page` و `page_size` و همان فیلترهای فهرست برمی‌گرداند. هر ورود، کارمند را Available می‌کند و `POST /api/auth/presence/` آن را دستی عوض می‌کند. لینک جلسه از ۱۰ دقیقه قبل تا ۵ ساعت بعد از شروع (`closes_at`) معتبر است، مگر جلسه زودتر تمام شود.
+
+سرویس تلفن FieldFlow360 سرویس QUO است (نسخهٔ API `2026-03-30`). کلید را در `QUO_API_KEY` فایل `.env` بگذارید و `python manage.py quo_setup_webhook https://<دامنه>` را اجرا کنید. این دستور webhook را فقط برای شمارهٔ FF360 ثبت می‌کند و کلید امضا را در `QUO_WEBHOOK_SECRET` ذخیره می‌کند. سپس سرور را دوباره اجرا و تلفن را وصل کنید.
+
+`POST /api/fieldflow360/phone/quo/` امضای QUO را بررسی می‌کند و تماس ورودی و خروجی، تماس بی‌پاسخ، پیام صوتی، ضبط، رونوشت و خلاصه را روی رکورد تماس می‌نشاند. کارشناس با ایمیل کاربر QUO شناخته می‌شود. فایل‌های صوتی در `media/recordings/quo/` ذخیره و از `GET /api/fieldflow360/calls/<id>/recordings/<recording_id>/` پخش می‌شوند. پاسخ دادن، قطع کردن و تماس گرفتن در برنامهٔ QUO انجام می‌شود، چون API عمومی QUO این کارها را ندارد. در `DEBUG` دستور `python manage.py quo_sample_call` (با `--voicemail` برای پیام صوتی) یک تماس نمونهٔ امضاشده می‌سازد.
+
+مسیر عمومی `POST /api/fieldflow360/phone/events/` هم رویدادهای `incoming`، `answered`، `ended`، `voicemail` و `media` را می‌پذیرد و مقدار `FF360_PHONE_WEBHOOK_SECRET` را در هدر `X-Phone-Secret` می‌خواهد. بیرون از `DEBUG`، اتصال تلفن بدون `QUO_WEBHOOK_SECRET` یا این مقدار رد می‌شود.
 
 ## تاریخچهٔ سازمان و نگهداری داده
 

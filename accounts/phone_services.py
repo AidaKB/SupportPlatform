@@ -18,6 +18,7 @@ UNMATCHED_KEEP = timedelta(days=30)
 SUMMARY_WAIT = timedelta(minutes=3)
 RECORDED_LINE = "This call is recorded"
 OPEN = (Ticket.Status.NEW, Ticket.Status.OPEN, Ticket.Status.WAITING)
+USE_QUO = "Use the QUO app for this call. QUO does not let the portal control calls."
 
 
 def require_ff360(actor):
@@ -105,7 +106,7 @@ def phone_desk():
         is_active=True, distributor__isnull=True, role__in=(Role.FF360_AGENT, Role.FF360_ADMIN),
     ).order_by("full_name")
     return {
-        "rings": "every Available FF360 agent who is not on a call, for 25 seconds",
+        "rings": "the agents set in QUO's call flow" if quo_configured() else "every Available FF360 agent who is not on a call, for 25 seconds",
         "agents": [agent_line(user) for user in people],
     }
 
@@ -132,6 +133,7 @@ def live_payload(call):
         "ticket_id": ticket.pk if ticket else None,
         "ticket_number": ticket.number if ticket else None,
         "direction": call.direction,
+        "provider": call.provider,
     }
 
 
@@ -188,10 +190,10 @@ def ensure_connected():
 
 
 @transaction.atomic
-def start_incoming(from_number, voicemail_text=""):
+def start_incoming(from_number, voicemail_text="", provider_call_id=None):
     expire_rings()
     hours = ensure_connected()
-    person = find_person(from_number)
+    person = find_service_caller(from_number) if provider_call_id else find_person(from_number)
     ticket = None
     unmatched = person is None
     if person:
@@ -199,6 +201,7 @@ def start_incoming(from_number, voicemail_text=""):
     call = PhoneCall.objects.create(
         ticket=ticket, person=person, direction="inbound", from_number=from_number,
         unmatched=unmatched, ring_until=timezone.now() + timedelta(seconds=RING_SECONDS),
+        provider_call_id=provider_call_id,
     )
     open_hours = popup_hours(CustomerOrganization.DefaultSide.FF360, None, None)["is_open"]
     if not open_hours:
@@ -227,7 +230,7 @@ def finish_unanswered(call, status, spoken, voicemail_text=""):
         return call
     if call.ticket_id:
         if call.status == PhoneCall.Status.VOICEMAIL:
-            mark_alert(call.ticket, "voicemail", voicemail_text)
+            mark_alert(call.ticket, "voicemail", voicemail_text[:255])
         elif call.status == PhoneCall.Status.MISSED:
             mark_alert(call.ticket, "missed", f"Missed call from {call.person.name if call.person_id else call.from_number} · call back")
         attach_entry(call)
@@ -267,6 +270,8 @@ def answer_call(actor, call_id):
     call = PhoneCall.objects.select_for_update().filter(pk=call_id).first()
     if call is None:
         raise ValidationError({"call": "This call is not ringing."})
+    if call.provider == "quo":
+        raise ValidationError({"call": USE_QUO})
     if call.status != PhoneCall.Status.RINGING:
         name = call.agent.full_name if call.agent_id else "someone"
         raise ValidationError({"call": f"Answered by {name}"})
@@ -313,6 +318,8 @@ def end_call(actor, call_id):
     call = PhoneCall.objects.select_for_update().filter(pk=call_id, agent=actor, status=PhoneCall.Status.ANSWERED).first()
     if call is None:
         raise ValidationError({"call": "You are not on this call."})
+    if call.provider == "quo":
+        raise ValidationError({"call": USE_QUO})
     call.status = PhoneCall.Status.ENDED
     call.ended_at = timezone.now()
     start = call.answered_at or call.started_at
@@ -352,6 +359,8 @@ def save_result(actor, call_id, notes, result):
 def start_outbound(actor, ticket=None, person=None):
     require_ff360(actor)
     ensure_connected()
+    if quo_configured():
+        raise ValidationError({"call": USE_QUO})
     if PhoneCall.objects.filter(agent=actor, status=PhoneCall.Status.ANSWERED).exists():
         raise ValidationError({"call": "You are already on a call."})
     if ticket is None and person is None:
@@ -364,7 +373,7 @@ def start_outbound(actor, ticket=None, person=None):
         ticket = recent_ff360_ticket(person) or new_ff360_ticket(person, f"Call with {person.name}")
     call = PhoneCall.objects.create(
         ticket=ticket, person=person, agent=actor, direction="outbound",
-        from_number=person.phone if person else "", status=PhoneCall.Status.ANSWERED,
+        from_number=ticket.callback_phone or (person.phone if person else ""), status=PhoneCall.Status.ANSWERED,
         answered_at=timezone.now(),
     )
     ticket.assignee = actor
@@ -385,6 +394,7 @@ def unmatched_rows():
             "agent": call.agent.full_name if call.agent_id else "",
             "length_seconds": call.length_seconds,
             "summary": call.summary or call.transcript or "",
+            "recordings": recording_links(call),
         })
     return rows
 
@@ -446,16 +456,20 @@ def link_unmatched(actor, call_id, data):
 
 @transaction.atomic
 def purge_hidden_calls():
-    from .retention_services import delete_stored_files, stored_recording
+    from .retention_services import call_files, delete_stored_files
     cutoff = timezone.now() - UNMATCHED_KEEP
     due = PhoneCall.objects.filter(hidden=True, hidden_at__lte=cutoff)
-    delete_stored_files([stored_recording(name) for name in due.values_list("recording", flat=True)])
+    delete_stored_files(call_files(due))
     return due.delete()[0]
 
 
 def fill_due_summaries():
     ready = 0
-    for call in PhoneCall.objects.filter(status=PhoneCall.Status.ENDED, summary="", summary_ready_at__lte=timezone.now()):
+    # Calls from the real phone service wait for its own recording, transcript and summary.
+    for call in PhoneCall.objects.filter(
+        status=PhoneCall.Status.ENDED, summary="", summary_ready_at__lte=timezone.now(),
+        provider_call_id__isnull=True,
+    ):
         if not call.recording_deleted_at:
             call.recording = call.recording or "recorded"
         call.transcript = call.transcript or call.notes or "Transcript coming from the phone service."
@@ -466,8 +480,141 @@ def fill_due_summaries():
     return ready
 
 
+def quo_configured():
+    from django.conf import settings
+    return bool(settings.QUO_WEBHOOK_SECRET)
+
+
+def service_configured():
+    from django.conf import settings
+    return bool(settings.PHONE_WEBHOOK_SECRET) or quo_configured()
+
+
+def find_service_caller(number):
+    """Phone services send +1 numbers; profiles often hold the 10-digit form."""
+    person = find_person(number)
+    if person:
+        return person
+    digits = digits_of(number)
+    if len(digits) == 11 and digits.startswith("1"):
+        return find_person(digits[1:])
+    if len(digits) == 10:
+        return find_person("1" + digits)
+    return None
+
+
+def save_service_media(call, data):
+    if data.get("recording") and not call.recording_deleted_at:
+        call.recording = data["recording"]
+    for field in ("transcript", "summary"):
+        if data.get(field):
+            setattr(call, field, data[field])
+    call.save(update_fields=["recording", "transcript", "summary"])
+    attach_entry(call)
+    return call
+
+
+def service_answered(call, data):
+    if call.status == PhoneCall.Status.ANSWERED:
+        return call
+    agent = User.objects.filter(
+        email__iexact=data.get("agent_email") or "", is_active=True, distributor__isnull=True,
+        role__in=(Role.FF360_AGENT, Role.FF360_ADMIN),
+    ).first()
+    if agent is None:
+        raise ValidationError({"agent_email": "Choose an active FieldFlow360 agent."})
+    if call.status not in (PhoneCall.Status.RINGING, PhoneCall.Status.MISSED):
+        raise ValidationError({"call": "This call is already finished."})
+    # The phone service already connected this agent, so its report wins over the local ring timer.
+    call.status = PhoneCall.Status.ANSWERED
+    call.agent = agent
+    call.answered_at = timezone.now()
+    call.ended_at = None
+    call.save(update_fields=["status", "agent", "answered_at", "ended_at"])
+    from .chat_live import publish_board, publish_portal
+    if call.ticket_id:
+        call.ticket.assignee = agent
+        if call.ticket.status == Ticket.Status.NEW:
+            call.ticket.status = Ticket.Status.OPEN
+        call.ticket.call_alert = ""
+        call.ticket.call_alert_text = ""
+        call.ticket.save(update_fields=["assignee", "status", "call_alert", "call_alert_text"])
+        publish_board(call.ticket)
+    for other in User.objects.filter(is_active=True, distributor__isnull=True):
+        publish_portal(other.pk, {"type": "call", "id": call.pk, "status": "answered", "answered_by": agent.full_name})
+    return call
+
+
+def service_ended(call, data):
+    if call.status == PhoneCall.Status.ANSWERED:
+        call = end_call(call.agent, call.pk)
+    elif call.status == PhoneCall.Status.RINGING:
+        return finish_unanswered(call, PhoneCall.Status.MISSED, FieldFlow360Hours.load().busy_message)
+    if call.status == PhoneCall.Status.ENDED and data.get("length_seconds") is not None:
+        call.length_seconds = data["length_seconds"]
+        call.save(update_fields=["length_seconds"])
+        attach_entry(call)
+    return call
+
+
+def service_voicemail(call, data):
+    text = (data.get("transcript") or "").strip()
+    if not text:
+        raise ValidationError({"transcript": "Send the voicemail text."})
+    if call.status in (PhoneCall.Status.ANSWERED, PhoneCall.Status.ENDED):
+        raise ValidationError({"call": "This call was answered."})
+    if call.recording_deleted_at:
+        return call
+    call.recording = data.get("recording") or call.recording
+    return finish_unanswered(call, call.status, "", text)
+
+
+@transaction.atomic
+def receive_service_event(data):
+    """Apply one event from the phone service. Returns (call, created)."""
+    event = data["event"]
+    call_id = data["call_id"]
+    # Serialize events so a retried delivery cannot create the same call twice.
+    FieldFlow360Hours.load()
+    FieldFlow360Hours.objects.select_for_update().get(pk=1)
+    call = PhoneCall.objects.select_for_update().filter(provider_call_id=call_id).first()
+    if call and call.provider:
+        raise ValidationError({"call_id": "This call belongs to QUO."})
+    if event == "incoming":
+        if call:
+            return call, False
+        if not (data.get("from_number") or "").strip():
+            raise ValidationError({"from_number": "Send the caller's number."})
+        return start_incoming(data["from_number"].strip(), provider_call_id=call_id), True
+    if call is None:
+        raise ValidationError({"call_id": "This call was not found."})
+    handlers = {
+        "answered": service_answered,
+        "ended": service_ended,
+        "voicemail": service_voicemail,
+        "media": save_service_media,
+    }
+    return handlers[event](call, data), False
+
+
+def recording_links(call):
+    """Download links for the audio files stored for this call."""
+    if not call.provider or not call.recording or call.recording_deleted_at:
+        return []
+    from django.urls import reverse
+    return [
+        {
+            "id": item.pk,
+            "url": reverse("ff360-call-recording", args=[call.pk, item.pk]),
+            "length_seconds": item.length_seconds,
+        }
+        for item in call.recordings.all()
+    ]
+
+
 def call_payload(call):
     from .retention_services import recording_text
+    links = recording_links(call)
     return {
         "id": call.pk,
         "status": call.status,
@@ -479,7 +626,9 @@ def call_payload(call):
         "length_seconds": call.length_seconds,
         "notes": call.notes,
         "result": call.result,
-        "recording": recording_text(call),
+        "provider": call.provider,
+        "recording": links[0]["url"] if links else recording_text(call),
+        "recordings": links,
         "recording_deleted": bool(call.recording_deleted_at),
         "transcript": call.transcript,
         "summary": call.summary or ("summary coming" if call.status == PhoneCall.Status.ENDED else ""),

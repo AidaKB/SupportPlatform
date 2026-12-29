@@ -10,14 +10,21 @@ from .models import Meeting, MeetingChat, MeetingDrawing, MeetingPerson, Meeting
 from .ticket_services import can_write, ticket_or_404
 
 OPEN_BEFORE = timedelta(minutes=10)
-MAX_AFTER_START = timedelta(hours=2)
+MAX_AFTER_START = timedelta(hours=5)
 DRAW_TOOLS = {"pointer", "pen", "arrow", "box", "text", "highlight"}
 DRAW_COLORS = {"red", "blue", "green", "black"}
+
+
+def closes_at(meeting):
+    return meeting.starts_at + MAX_AFTER_START
 
 
 def refresh_room(meeting):
     now = timezone.now()
     if meeting.status == "booked" and meeting.empty_since and meeting.empty_since <= now - timedelta(minutes=15):
+        finish_meeting(meeting, ended_for_all=False)
+        meeting.refresh_from_db()
+    if meeting.status == "booked" and meeting.room_opened_at and now > closes_at(meeting):
         finish_meeting(meeting, ended_for_all=False)
         meeting.refresh_from_db()
     if meeting.last_drop_at and meeting.last_drop_at <= now - timedelta(minutes=5):
@@ -36,18 +43,14 @@ def join_window(meeting, now=None, zone_name=None):
     opens = meeting.starts_at - OPEN_BEFORE
     if meeting.kind == "meet_now":
         opens = meeting.starts_at
-    closes = meeting.starts_at + MAX_AFTER_START
+    closes = closes_at(meeting)
     if meeting.ended_at:
         closes = min(closes, meeting.ended_at)
-    elif meeting.kind != "meet_now":
-        closes = min(closes, meeting.ends_at)
     if now < opens:
         zone = ZoneInfo(zone_name or meeting.person.time_zone or "UTC")
         local = opens.astimezone(zone)
         return "early", f"Your meeting opens at {local.strftime('%H:%M')}"
-    if now > closes and meeting.room_opened_at is None:
-        return "ended", "This meeting has ended · Book another"
-    if now > meeting.starts_at + MAX_AFTER_START:
+    if now > closes:
         return "ended", "This meeting has ended · Book another"
     return "open", ""
 
@@ -98,6 +101,7 @@ def room_payload(meeting, viewer=None):
         "about": meeting.about,
         "starts_at": meeting.starts_at,
         "ends_at": meeting.ends_at,
+        "closes_at": closes_at(meeting),
         "notice": "This meeting may be recorded.",
         "notice_shown": bool(meeting.notice_shown_at),
         "recording": meeting.recording_active,
@@ -169,6 +173,7 @@ def seat(meeting, name, role, user=None, person=None, email=""):
 def join_with_help(person, meeting):
     if meeting.person_id != person.pk:
         raise PermissionDenied()
+    refresh_room(meeting)
     state, message = join_window(meeting)
     if state != "open":
         raise ValidationError({"meeting": message})
@@ -179,8 +184,9 @@ def join_with_help(person, meeting):
 def join_with_agent(user, meeting):
     invited = meeting.people.filter(user=user, status__in=("waiting", "in_room", "invited")).exists()
     if invited and user.distributor_id is None and meeting.ticket.owner_id:
+        refresh_room(meeting)
         state, message = join_window(meeting)
-        if state != "open" and meeting.kind != "meet_now":
+        if state != "open":
             raise ValidationError({"meeting": message})
         seat(meeting, user.full_name, "ff360_guest", user=user, email=user.email)
         return room_payload(meeting)
@@ -189,8 +195,9 @@ def join_with_agent(user, meeting):
         raise PermissionDenied()
     if user.role == Role.FF360_AGENT and meeting.ticket.owner_id and not invited and meeting.agent_id != user.pk:
         raise PermissionDenied()
+    refresh_room(meeting)
     state, message = join_window(meeting)
-    if state != "open" and meeting.kind != "meet_now":
+    if state != "open":
         raise ValidationError({"meeting": message})
     role = "agent" if meeting.agent_id == user.pk else "colleague"
     if user.distributor_id is None and meeting.ticket.owner_id:
@@ -207,6 +214,7 @@ def join_with_link(token, name, help_person=None, user=None):
         return {"lobby": False, "room": join_with_help(help_person, meeting)}
     if user is not None and user.is_authenticated:
         return {"lobby": False, "room": join_with_agent(user, meeting)}
+    refresh_room(meeting)
     state, message = join_window(meeting)
     if state != "open":
         raise ValidationError({"meeting": message})
@@ -294,7 +302,7 @@ def leave_meeting(meeting, user=None, person=None, lobby_token=""):
 def finish_meeting(meeting, ended_for_all=True):
     if meeting.status in ("ended", "cancelled", "no_show"):
         return meeting
-    now = timezone.now()
+    now = min(timezone.now(), closes_at(meeting))
     meeting.status = "ended"
     meeting.ended_at = now
     meeting.recording_active = False

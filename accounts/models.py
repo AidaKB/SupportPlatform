@@ -374,6 +374,8 @@ class PhoneCall(models.Model):
     entry = models.OneToOneField(TicketEntry, null=True, blank=True, on_delete=models.SET_NULL, related_name="phone_call")
     person = models.ForeignKey(CustomerPerson, null=True, blank=True, on_delete=models.SET_NULL)
     agent = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="phone_calls")
+    provider_call_id = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    provider = models.CharField(max_length=16, blank=True)
     direction = models.CharField(max_length=16)
     from_number = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RINGING)
@@ -396,6 +398,27 @@ class PhoneCall(models.Model):
 
     class Meta:
         ordering = ["-started_at", "-id"]
+
+
+class PhoneRecording(models.Model):
+    """One stored audio file of a call. A paused and resumed call has several."""
+    call = models.ForeignKey(PhoneCall, on_delete=models.CASCADE, related_name="recordings")
+    provider_id = models.CharField(max_length=128)
+    file = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=64, blank=True)
+    length_seconds = models.PositiveIntegerField(null=True, blank=True)
+    started_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["started_at", "id"]
+        constraints = [models.UniqueConstraint(fields=["call", "provider_id"], name="unique_phone_recording")]
+
+
+class QuoDelivery(models.Model):
+    """A QUO webhook delivery that was already applied."""
+    delivery_id = models.CharField(max_length=128, unique=True)
+    call_id = models.CharField(max_length=128, db_index=True)
+    received_at = models.DateTimeField(default=timezone.now, db_index=True)
 
 
 class CalendarAccount(models.Model):

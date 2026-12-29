@@ -163,7 +163,9 @@ def author_side(actor):
 def customer_messages(ticket):
     return [
         entry_payload(entry, customer=True)
-        for entry in ticket.entries.exclude(kind=TicketEntry.Kind.NOTE).prefetch_related("files")
+        for entry in ticket.entries.exclude(
+            kind__in=(TicketEntry.Kind.NOTE, TicketEntry.Kind.TRANSFER),
+        ).prefetch_related("files")
     ]
 
 
@@ -210,8 +212,11 @@ def entry_payload(entry, customer):
         if phone_call:
             data["notes"] = phone_call.notes
             data["result"] = phone_call.result
+            from .phone_services import recording_links
             from .retention_services import recording_text
-            data["recording"] = recording_text(phone_call)
+            links = recording_links(phone_call)
+            data["recording"] = links[0]["url"] if links else recording_text(phone_call)
+            data["recordings"] = links
             data["recording_deleted"] = bool(phone_call.recording_deleted_at)
             data["transcript"] = phone_call.transcript
             data["summary"] = phone_call.summary or "summary coming"

@@ -13,9 +13,9 @@ from .meeting_invite import (
     meeting_by_token, schedule_from_ticket,
 )
 from .meeting_room import (
-    add_chat, add_drawing, attach_debug_recording, clear_drawings, decide_lobby, end_for_all,
+    add_chat, add_drawing, attach_debug_recording, clear_drawings, closes_at, decide_lobby, end_for_all,
     invite_person, join_window, join_with_agent, join_with_help, join_with_link, leave_meeting,
-    lobby_status, room_payload, save_summary, set_customer_draw, set_share, start_recording,
+    lobby_status, refresh_room, room_payload, save_summary, set_customer_draw, set_share, start_recording,
     stop_drawing, stop_recording, ticket_meetings, undo_drawing,
 )
 from .meeting_services import meeting_payload
@@ -99,6 +99,7 @@ class HelpMeetingJoin(HelpView):
         if meeting.person_id != self.person(request).pk:
             raise PermissionDenied()
         zone = meeting.person.time_zone
+        refresh_room(meeting)
         state, message = join_window(meeting, zone_name=zone)
         payload = meeting_payload(meeting, zone)
         payload.update({"state": state, "message": message, "join_opens_note": message})
@@ -120,6 +121,7 @@ class LinkMeeting(APIView):
         meeting, moved = meeting_by_token(token)
         if moved:
             return Response({"state": "moved", "message": "The meeting moved"}, status=400)
+        refresh_room(meeting)
         state, message = join_window(meeting)
         return Response({
             "state": state,
@@ -127,6 +129,7 @@ class LinkMeeting(APIView):
             "agent": meeting.agent.full_name,
             "about": meeting.about,
             "starts_at": meeting.starts_at,
+            "closes_at": closes_at(meeting),
         })
 
     @extend_schema(request=JoinWrite, responses={200: dict})
@@ -185,8 +188,9 @@ class AgentMeetingJoin(AuthView):
         invited = meeting.people.filter(user=request.user).exists()
         if not invited:
             ticket_or_404(request.user, meeting.ticket_id)
+        refresh_room(meeting)
         state, message = join_window(meeting)
-        return Response({"state": state, "message": message, "room": room_payload(meeting) if meeting.room_opened_at else None})
+        return Response({"state": state, "message": message, "closes_at": closes_at(meeting), "room": room_payload(meeting) if meeting.room_opened_at else None})
 
     @extend_schema(responses={200: dict})
     def post(self, request, meeting_id):

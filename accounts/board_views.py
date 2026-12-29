@@ -46,6 +46,18 @@ class BoardListView(AuthView):
         return Response({"results": board_services.list_rows(request.user, request.query_params)})
 
 
+class BoardClosedView(AuthView):
+    @extend_schema(
+        parameters=BOARD_LIST_FILTERS + [
+            OpenApiParameter("page", int, required=False),
+            OpenApiParameter("page_size", int, required=False, description="Default 50, at most 100."),
+        ],
+        responses={200: dict},
+    )
+    def get(self, request):
+        return Response(board_services.closed_page(request.user, request.query_params))
+
+
 class BoardExportView(AuthView):
     @extend_schema(parameters=BOARD_LIST_FILTERS, responses={200: bytes})
     def get(self, request):

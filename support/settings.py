@@ -93,6 +93,12 @@ OUTLOOK_REDIRECT_URI = os.getenv(
     "http://127.0.0.1:8000/api/meetings/calendar/outlook/callback/",
 )
 OUTLOOK_TENANT = os.getenv("OUTLOOK_TENANT", "common")
+PHONE_WEBHOOK_SECRET = os.getenv("FF360_PHONE_WEBHOOK_SECRET", "")
+QUO_API_KEY = os.getenv("QUO_API_KEY", "")
+QUO_WEBHOOK_SECRET = os.getenv("QUO_WEBHOOK_SECRET", "")
+if "test" in __import__("sys").argv:
+    # Tests must never reach a real QUO account.
+    QUO_API_KEY = QUO_WEBHOOK_SECRET = ""
 FF360_TIME_ZONE = os.getenv("FF360_TIME_ZONE", "UTC")
 CUSTOMER_TIME_ZONE = os.getenv("FF360_CUSTOMER_TIME_ZONE", "America/Chicago")
 WAITING_CLOSE_SECONDS = int(os.getenv("FF360_WAITING_CLOSE_SECONDS", str(3 * 24 * 60 * 60)))

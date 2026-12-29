@@ -366,11 +366,14 @@ def send_due_reminders():
             meeting.card_red = True
             meeting.save(update_fields=["card_red"])
             notify(meeting.agent, meeting.ticket, "meeting", f"#{meeting.ticket.number} · customer waiting")
-    for meeting in Meeting.objects.filter(status="booked", starts_at__lte=now - timedelta(minutes=15), customer_joined_at__isnull=True):
+    # Meet now stays open until someone ends it or the cap is reached.
+    for meeting in Meeting.objects.filter(status="booked", starts_at__lte=now - timedelta(minutes=15), customer_joined_at__isnull=True).exclude(kind="meet_now"):
         meeting.status = "no_show"
         meeting.ended_at = now
         meeting.save(update_fields=["status", "ended_at"])
         add_meeting_line(meeting, f"{meeting.person.name} did not join")
+    from .meeting_room import MAX_AFTER_START, finish_meeting
     for meeting in Meeting.objects.filter(status="booked", empty_since__isnull=False, empty_since__lte=now - timedelta(minutes=15)):
-        from .meeting_room import finish_meeting
+        finish_meeting(meeting, ended_for_all=False)
+    for meeting in Meeting.objects.filter(status="booked", starts_at__lt=now - MAX_AFTER_START).select_related("agent", "ticket"):
         finish_meeting(meeting, ended_for_all=False)
