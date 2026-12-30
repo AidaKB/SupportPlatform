@@ -348,6 +348,9 @@ class SavedReply(models.Model):
     distributor = models.ForeignKey(
         Distributor, null=True, blank=True, on_delete=models.CASCADE, related_name="saved_replies",
     )
+    owner = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.CASCADE, related_name="saved_replies",
+    )
     title = models.CharField(max_length=120)
     body = models.TextField()
     created_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)

@@ -74,9 +74,12 @@ class SavedReplyRead(serializers.Serializer):
     id = serializers.IntegerField()
     title = serializers.CharField()
     body = serializers.CharField()
+    scope = serializers.ChoiceField(choices=["shared", "personal"])
 
 
 class SavedReplyWrite(serializers.ModelSerializer):
+    scope = serializers.ChoiceField(choices=["shared", "personal"], required=False)
+
     class Meta:
         model = SavedReply
-        fields = ["title", "body"]
+        fields = ["title", "body", "scope"]
