@@ -204,6 +204,9 @@ class QuoTests(APITestCase):
         audio = self.client.get(entry["recording"])
         self.assertEqual((audio.status_code, audio["Content-Type"]), (200, "audio/mpeg"))
         self.assertEqual(b"".join(audio.streaming_content), b"audio")
+        swagger_audio = self.client.get(entry["recording"], HTTP_ACCEPT="audio/mpeg")
+        self.assertEqual((swagger_audio.status_code, swagger_audio["Content-Type"]), (200, "audio/mpeg"))
+        self.assertEqual(b"".join(swagger_audio.streaming_content), b"audio")
         history = self.client.get(reverse("customer-history", args=[self.org.pk])).data["calls"][0]
         self.assertEqual(history["recordings"], entry["recordings"])
 

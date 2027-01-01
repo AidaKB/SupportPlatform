@@ -44,6 +44,24 @@ def close_due_waiting_tickets():
     return sum(1 for ticket_id in ticket_ids if close_waiting_ticket(ticket_id))
 
 
+def close_solved_ticket(ticket_id):
+    with transaction.atomic():
+        ticket = Ticket.objects.select_for_update().filter(pk=ticket_id).first()
+        if ticket is None or ticket.status != Ticket.Status.SOLVED:
+            return False
+        apply_timers(ticket)
+        ticket.refresh_from_db()
+        return ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
+
+
+def close_due_solved_tickets():
+    cutoff = timezone.now() - SOLVED_REOPEN
+    ticket_ids = list(Ticket.objects.filter(
+        status=Ticket.Status.SOLVED, solved_at__lte=cutoff,
+    ).values_list("id", flat=True))
+    return sum(1 for ticket_id in ticket_ids if close_solved_ticket(ticket_id))
+
+
 def email_due_closed_popup_replies():
     cutoff = timezone.now() - EMAIL_AFTER
     ticket_ids = list(Ticket.objects.filter(
@@ -76,6 +94,7 @@ def run_due_ticket_mail():
     expire_rings()
     fill_due_summaries()
     apply_retention()
+    close_due_solved_tickets()
     return close_due_waiting_tickets(), email_due_closed_popup_replies(), close_due_ff360_calls()
 
 

@@ -9,6 +9,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
+from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -196,7 +197,13 @@ class QuoWebhook(APIView):
 
 
 class CallRecording(AuthView):
-    @extend_schema(responses={(200, "audio/mpeg"): bytes})
+    renderer_classes = [JSONRenderer]
+
+    def perform_content_negotiation(self, request, force=False):
+        renderer = self.get_renderers()[0]
+        return renderer, renderer.media_type
+
+    @extend_schema(responses={(200, "audio/mpeg"): bytes, (200, "audio/wav"): bytes})
     def get(self, request, call_id, recording_id):
         item = PhoneRecording.objects.select_related("call").filter(pk=recording_id, call_id=call_id).first()
         if item is None:

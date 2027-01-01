@@ -10,7 +10,9 @@ from rest_framework.test import APITestCase
 
 from .help_auth import TOKEN_HEADER, issue_help_token
 from .models import CustomerOrganization, CustomerPerson, Distributor, FieldFlow360Hours, Role, Ticket, User
-from .ticket_services import apply_timers, close_due_waiting_tickets, email_due_closed_popup_replies
+from .ticket_services import (
+    apply_timers, close_due_solved_tickets, close_due_waiting_tickets, email_due_closed_popup_replies,
+)
 
 
 @override_settings(PASSWORD_HASHERS=["accounts.tests.TestPasswordHasher"], MEDIA_ROOT="test-media")
@@ -179,6 +181,27 @@ class Day5Tests(APITestCase):
         ticket.close_reason = ""
         ticket.save(update_fields=["status", "waiting_since", "close_reason"])
         self.assertEqual(close_due_waiting_tickets(), 0)
+
+    def test_solved_close_job_runs_without_opening_the_ticket(self):
+        ticket_id = self.start().data["id"]
+        ticket = Ticket.objects.get(pk=ticket_id)
+        ticket.status = Ticket.Status.SOLVED
+        ticket.solved_at = timezone.now() - timedelta(days=8)
+        ticket.save(update_fields=["status", "solved_at"])
+        closed = close_due_solved_tickets()
+        ticket.refresh_from_db()
+        self.assertEqual(closed, 1)
+        self.assertEqual(ticket.status, "closed")
+        self.assertEqual(ticket.close_reason, "solved")
+        self.assertIsNotNone(ticket.closed_at)
+        ticket.status = Ticket.Status.SOLVED
+        ticket.solved_at = timezone.now() - timedelta(days=6)
+        ticket.closed_at = None
+        ticket.close_reason = ""
+        ticket.save(update_fields=["status", "solved_at", "closed_at", "close_reason"])
+        self.assertEqual(close_due_solved_tickets(), 0)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status, "solved")
 
     @override_settings(DEBUG=True)
     def test_email_after_closed_popup_and_inbound_reply(self):

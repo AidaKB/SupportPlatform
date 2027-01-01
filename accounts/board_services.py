@@ -287,13 +287,10 @@ def list_rows(actor, params):
 
 def closed_page(actor, params):
     from .customer_services import page_customers
-    from .ticket_services import SOLVED_REOPEN
-    now = timezone.now()
+    from .ticket_services import close_due_solved_tickets
     tickets = board_tickets(actor)
     # Solved tickets past the reopen window are closed even if nobody opened them since.
-    Ticket.objects.filter(
-        pk__in=tickets.filter(status=Ticket.Status.SOLVED, solved_at__lte=now - SOLVED_REOPEN).values("pk"),
-    ).update(status=Ticket.Status.CLOSED, closed_at=now, close_reason="solved")
+    close_due_solved_tickets()
     page = page_customers(sorted_tickets(actor, tickets.filter(status=Ticket.Status.CLOSED), params), params)
     closed = page["results"]
     rows = rows_for(actor, closed)
