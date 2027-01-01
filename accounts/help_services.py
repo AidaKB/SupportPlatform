@@ -80,8 +80,7 @@ def can_book(side, distributor):
 
 def side_phone(side, distributor):
     if side == CustomerOrganization.DefaultSide.FF360:
-        number = (FieldFlow360Hours.load().phone or "").strip()
-        return number or FF360_PHONE
+        return (FieldFlow360Hours.load().phone or "").strip()
     return (distributor.phone or "").strip()
 
 
@@ -132,7 +131,7 @@ def conversation_row(ticket):
 def is_read_only(ticket):
     if ticket.status == Ticket.Status.SOLVED and ticket.solved_at:
         return ticket.solved_at <= timezone.now() - timedelta(days=7)
-    return ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
+    return ticket.status == Ticket.Status.CLOSED and ticket.close_reason != "waiting"
 
 
 def conversation_detail(ticket):

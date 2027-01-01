@@ -35,6 +35,7 @@ class Day7Tests(APITestCase):
         )
         self.headers = {f"HTTP_{TOKEN_HEADER.upper().replace('-', '_')}": issue_help_token(self.sam)}
 
+    @override_settings(DEBUG=True)
     def test_phone_settings_and_hidden_options(self):
         self.client.force_login(self.tom)
         self.assertEqual(self.client.patch(

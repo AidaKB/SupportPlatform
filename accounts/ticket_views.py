@@ -111,21 +111,26 @@ class TicketMessage(AuthView):
 class SavedReplyList(AuthView):
     @extend_schema(responses=schema.SavedReplyRead(many=True))
     def get(self, request):
-        return Response(list(service.saved_replies_for(request.user).values("id", "title", "body")))
+        return Response(service.saved_reply_rows(request.user))
 
     @extend_schema(request=schema.SavedReplyWrite, responses={201: schema.SavedReplyRead})
     def post(self, request):
-        if request.user.role not in (Role.FF360_ADMIN, Role.DISTRIBUTOR_ADMIN):
-            raise PermissionDenied()
         form = schema.SavedReplyWrite(data=request.data)
         form.is_valid(raise_exception=True)
+        admin = request.user.role in (Role.FF360_ADMIN, Role.DISTRIBUTOR_ADMIN)
+        scope = form.validated_data.get("scope") or ("shared" if admin else "personal")
+        if scope == "shared" and not admin:
+            raise PermissionDenied()
         reply = SavedReply.objects.create(
             distributor=request.user.distributor,
+            owner=None if scope == "shared" else request.user,
             title=form.validated_data["title"],
             body=form.validated_data["body"],
             created_by=request.user,
         )
-        return Response({"id": reply.pk, "title": reply.title, "body": reply.body}, status=201)
+        return Response({
+            "id": reply.pk, "title": reply.title, "body": reply.body, "scope": scope,
+        }, status=201)
 
 
 class TicketFileDownload(AuthView):

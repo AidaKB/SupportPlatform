@@ -130,10 +130,13 @@ class TicketDial(AuthView):
 
 
 def ff360_phone_payload():
+    from .phone_services import quo_configured, service_configured
     record = FieldFlow360Hours.load()
     return {
         "phone": record.phone,
         "connected": record.phone_connected,
+        "service_configured": service_configured(),
+        "provider": "quo" if quo_configured() else "",
         "closed_message": record.closed_message,
         "busy_message": record.busy_message,
     }
@@ -175,6 +178,11 @@ class FieldFlow360PhoneConnect(AuthView):
         if not (record.phone or "").strip():
             from rest_framework.exceptions import ValidationError
             raise ValidationError({"phone": "Enter the FieldFlow360 phone number first."})
+        from django.conf import settings
+        from .phone_services import service_configured
+        if not settings.DEBUG and not service_configured():
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({"phone": "The phone service is not configured."})
         record.phone_connected = True
         record.save(update_fields=["phone_connected"])
         return Response(ff360_phone_payload())

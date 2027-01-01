@@ -44,6 +44,24 @@ def close_due_waiting_tickets():
     return sum(1 for ticket_id in ticket_ids if close_waiting_ticket(ticket_id))
 
 
+def close_solved_ticket(ticket_id):
+    with transaction.atomic():
+        ticket = Ticket.objects.select_for_update().filter(pk=ticket_id).first()
+        if ticket is None or ticket.status != Ticket.Status.SOLVED:
+            return False
+        apply_timers(ticket)
+        ticket.refresh_from_db()
+        return ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
+
+
+def close_due_solved_tickets():
+    cutoff = timezone.now() - SOLVED_REOPEN
+    ticket_ids = list(Ticket.objects.filter(
+        status=Ticket.Status.SOLVED, solved_at__lte=cutoff,
+    ).values_list("id", flat=True))
+    return sum(1 for ticket_id in ticket_ids if close_solved_ticket(ticket_id))
+
+
 def email_due_closed_popup_replies():
     cutoff = timezone.now() - EMAIL_AFTER
     ticket_ids = list(Ticket.objects.filter(
@@ -76,6 +94,7 @@ def run_due_ticket_mail():
     expire_rings()
     fill_due_summaries()
     apply_retention()
+    close_due_solved_tickets()
     return close_due_waiting_tickets(), email_due_closed_popup_replies(), close_due_ff360_calls()
 
 
@@ -163,7 +182,9 @@ def author_side(actor):
 def customer_messages(ticket):
     return [
         entry_payload(entry, customer=True)
-        for entry in ticket.entries.exclude(kind=TicketEntry.Kind.NOTE).prefetch_related("files")
+        for entry in ticket.entries.exclude(
+            kind__in=(TicketEntry.Kind.NOTE, TicketEntry.Kind.TRANSFER),
+        ).prefetch_related("files")
     ]
 
 
@@ -210,8 +231,11 @@ def entry_payload(entry, customer):
         if phone_call:
             data["notes"] = phone_call.notes
             data["result"] = phone_call.result
+            from .phone_services import recording_links
             from .retention_services import recording_text
-            data["recording"] = recording_text(phone_call)
+            links = recording_links(phone_call)
+            data["recording"] = links[0]["url"] if links else recording_text(phone_call)
+            data["recordings"] = links
             data["recording_deleted"] = bool(phone_call.recording_deleted_at)
             data["transcript"] = phone_call.transcript
             data["summary"] = phone_call.summary or "summary coming"
@@ -230,9 +254,14 @@ def offer_ff360(ticket):
     return hours["is_open"]
 
 
+def customer_closed_read_only(ticket):
+    return ticket.status == Ticket.Status.CLOSED and ticket.close_reason != "waiting"
+
+
 def customer_detail(ticket):
     apply_timers(ticket)
-    read_only = ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
+    solved_closed = ticket.status == Ticket.Status.CLOSED and ticket.close_reason == "solved"
+    read_only = customer_closed_read_only(ticket)
     return {
         "id": ticket.pk,
         "number": ticket.number,
@@ -241,7 +270,7 @@ def customer_detail(ticket):
         "status": ticket.status,
         "header": side_name(ticket),
         "read_only": read_only,
-        "read_only_message": "Reply to start a new conversation" if read_only else "",
+        "read_only_message": "Reply to start a new conversation" if solved_closed else "",
         "rating": ticket.rating,
         "ask_rating": ticket.status == Ticket.Status.SOLVED and not ticket.rating,
         "offer_ff360": offer_ff360(ticket),
@@ -302,7 +331,7 @@ def agent_detail(actor, ticket):
         "meetings": __import__("accounts.meeting_room", fromlist=["ticket_meetings"]).ticket_meetings(ticket, customer=False),
         "schedule_greyed": not __import__("accounts.meeting_services", fromlist=["calendar_ready"]).calendar_ready(actor),
         "schedule_note": "" if __import__("accounts.meeting_services", fromlist=["calendar_ready"]).calendar_ready(actor) else "Connect your calendar first",
-        "saved_replies": list(saved_replies_for(actor).values("id", "title", "body")),
+        "saved_replies": saved_reply_rows(actor),
     }
     return payload
 
@@ -321,9 +350,24 @@ def earlier_tickets(actor, ticket):
 
 
 def saved_replies_for(actor):
-    if actor.distributor_id:
-        return SavedReply.objects.filter(distributor_id=actor.distributor_id).order_by("title")
-    return SavedReply.objects.filter(distributor__isnull=True).order_by("title")
+    team = (
+        SavedReply.objects.filter(distributor_id=actor.distributor_id)
+        if actor.distributor_id
+        else SavedReply.objects.filter(distributor__isnull=True)
+    )
+    return team.filter(Q(owner__isnull=True) | Q(owner_id=actor.pk)).order_by("title", "id")
+
+
+def saved_reply_rows(actor):
+    return [
+        {
+            "id": reply.pk,
+            "title": reply.title,
+            "body": reply.body,
+            "scope": "personal" if reply.owner_id else "shared",
+        }
+        for reply in saved_replies_for(actor)
+    ]
 
 
 def check_files(files):
@@ -396,6 +440,8 @@ def reopen_or_new(person, ticket, body, files, client_id, origin):
             "product": ticket.product,
             "client_id": client_id,
         }, files)
+    if customer_closed_read_only(ticket):
+        raise ValidationError({"body": "This ticket is closed."})
     if ticket.status == Ticket.Status.SOLVED:
         ticket.status = Ticket.Status.OPEN
         ticket.solved_at = None

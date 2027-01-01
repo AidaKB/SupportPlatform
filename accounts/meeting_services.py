@@ -455,6 +455,7 @@ def warn_closed_day_meetings(distributor_id, day):
 
 
 def meeting_payload(meeting, zone_name=None):
+    from .meeting_room import closes_at
     zone = ZoneInfo(zone_name or meeting.person.time_zone or "UTC")
     local = meeting.starts_at.astimezone(zone)
     return {
@@ -470,6 +471,7 @@ def meeting_payload(meeting, zone_name=None):
         "join_token": meeting.join_token,
         "status": meeting.status,
         "kind": meeting.kind,
+        "closes_at": closes_at(meeting),
     }
 
 

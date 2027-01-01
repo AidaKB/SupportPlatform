@@ -172,7 +172,7 @@ def request_callback(person, side, phone, when_value, about):
         raise ValidationError({"about": "Say what it is about."})
     due, label = due_time(person, side, when_value)
     ticket, created = make_ticket(person, side, "callback", about, due=due, callback_phone=number)
-    if not created and ticket.call_due_at != due:
+    if not created:
         ticket.call_due_at = due
         ticket.callback_phone = number
         ticket.subject = about[:255]
@@ -278,7 +278,7 @@ def dial_sheet(actor, ticket):
     return {
         "ticket_id": ticket.pk,
         "person_id": ticket.person_id,
-        "phone": ticket.person.phone,
+        "phone": ticket.callback_phone or ticket.person.phone,
         "direction": "we called the customer",
         "name": ticket.person.name,
     }

@@ -44,11 +44,8 @@ def account_data(user):
 def sign_in(request, user, next_path=""):
     login(request, user)
     request.session["portal_last_active"] = int(time.time())
-    seen = {"portal_seen_at": timezone.now()}
-    if user.presence == User.Presence.OFFLINE:
-        seen["presence"] = User.Presence.AVAILABLE
-        user.presence = User.Presence.AVAILABLE
-    User.objects.filter(pk=user.pk).update(**seen)
+    user.presence = User.Presence.AVAILABLE
+    User.objects.filter(pk=user.pk).update(portal_seen_at=timezone.now(), presence=user.presence)
     board = "/board/distributor/" if user.distributor_id else "/board/fieldflow360/"
     if not (
         next_path.startswith("/")
