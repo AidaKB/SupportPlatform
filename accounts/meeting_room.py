@@ -7,6 +7,8 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .meeting_invite import meeting_by_token, side_label
 from .models import Meeting, MeetingChat, MeetingDrawing, MeetingPerson, MeetingRecording, Role, TicketEntry
+from django.conf import settings
+
 from .ticket_services import can_write, ticket_or_404
 
 OPEN_BEFORE = timedelta(minutes=10)
@@ -105,7 +107,9 @@ def room_payload(meeting, viewer=None):
         "notice": "This meeting may be recorded.",
         "notice_shown": bool(meeting.notice_shown_at),
         "recording": meeting.recording_active,
+        "recording_enabled": settings.FF360_MEETING_RECORDING_ENABLED,
         "rec_label": "• REC" if meeting.recording_active else "",
+        "video_provider": "livekit",
         "customer_can_draw": meeting.customer_can_draw,
         "drawing_stopped": meeting.drawing_stopped,
         "share_mode": meeting.share_mode,
@@ -137,7 +141,10 @@ def open_room(meeting):
         meeting.save(update_fields=["notice_shown_at"])
         from .meeting_services import profile_for
         if profile_for(meeting.agent).record_every_meeting:
-            start_recording(meeting, meeting.agent, auto=True)
+            try:
+                start_recording(meeting, meeting.agent, auto=True)
+            except ValidationError:
+                pass
     return meeting
 
 
@@ -177,8 +184,11 @@ def join_with_help(person, meeting):
     state, message = join_window(meeting)
     if state != "open":
         raise ValidationError({"meeting": message})
-    seat(meeting, person.name, "customer", person=person, email=person.email)
-    return room_payload(meeting)
+    row = seat(meeting, person.name, "customer", person=person, email=person.email)
+    payload = room_payload(meeting)
+    from .video_services import video_credentials
+    payload["video"] = video_credentials(meeting, row)
+    return payload
 
 
 def join_with_agent(user, meeting):
@@ -188,8 +198,11 @@ def join_with_agent(user, meeting):
         state, message = join_window(meeting)
         if state != "open":
             raise ValidationError({"meeting": message})
-        seat(meeting, user.full_name, "ff360_guest", user=user, email=user.email)
-        return room_payload(meeting)
+        row = seat(meeting, user.full_name, "ff360_guest", user=user, email=user.email)
+        payload = room_payload(meeting)
+        from .video_services import video_credentials
+        payload["video"] = video_credentials(meeting, row)
+        return payload
     ticket_or_404(user, meeting.ticket_id)
     if not (same_side_agent(user, meeting) or invited or meeting.agent_id == user.pk):
         raise PermissionDenied()
@@ -202,8 +215,11 @@ def join_with_agent(user, meeting):
     role = "agent" if meeting.agent_id == user.pk else "colleague"
     if user.distributor_id is None and meeting.ticket.owner_id:
         role = "ff360_guest"
-    seat(meeting, user.full_name, role, user=user, email=user.email)
-    return room_payload(meeting)
+    row = seat(meeting, user.full_name, role, user=user, email=user.email)
+    payload = room_payload(meeting)
+    from .video_services import video_credentials
+    payload["video"] = video_credentials(meeting, row)
+    return payload
 
 
 def join_with_link(token, name, help_person=None, user=None):
@@ -239,7 +255,10 @@ def lobby_status(lobby_token):
     if guest.status == "denied":
         raise PermissionDenied("The agent did not let you in.")
     if guest.status == "in_room":
-        return {"lobby": False, "room": room_payload(guest.meeting)}
+        from .video_services import video_credentials
+        room = room_payload(guest.meeting)
+        room["video"] = video_credentials(guest.meeting, guest)
+        return {"lobby": False, "room": room}
     return {"lobby": True, "message": "Please wait until the agent lets you in."}
 
 
@@ -308,6 +327,8 @@ def finish_meeting(meeting, ended_for_all=True):
     meeting.recording_active = False
     meeting.save(update_fields=["status", "ended_at", "recording_active"])
     meeting.people.filter(status="in_room").update(status="left", left_at=now)
+    from .video_services import stop_live_recording
+    stop_live_recording(meeting)
     recording = meeting.recordings.filter(ended_at__isnull=True).first()
     if recording:
         recording.ended_at = now
@@ -395,6 +416,11 @@ def clear_drawings(meeting):
 
 
 def start_recording(meeting, user, auto=False):
+    from .video_services import recording_enabled, start_live_recording
+    if not recording_enabled():
+        if auto:
+            return room_payload(meeting)
+        raise ValidationError({"recording": "Meeting recording is turned off."})
     if meeting.notice_shown_at is None:
         raise ValidationError({"recording": "The recording notice must be shown first."})
     if meeting.recording_active:
@@ -402,12 +428,15 @@ def start_recording(meeting, user, auto=False):
     meeting.recording_active = True
     meeting.save(update_fields=["recording_active"])
     MeetingRecording.objects.create(meeting=meeting, recording="")
+    start_live_recording(meeting)
     return room_payload(meeting)
 
 
 def stop_recording(meeting):
+    from .video_services import stop_live_recording
     meeting.recording_active = False
     meeting.save(update_fields=["recording_active"])
+    stop_live_recording(meeting)
     recording = meeting.recordings.filter(ended_at__isnull=True).first()
     if recording:
         recording.ended_at = timezone.now()
@@ -428,8 +457,10 @@ def attach_debug_recording(meeting, recording, transcript):
     item = meeting.recordings.filter(recording_deleted_at__isnull=True).order_by("-id").first()
     if item is None:
         item = MeetingRecording.objects.create(meeting=meeting)
+    from .video_services import drawing_snapshot
     item.recording = recording or item.recording or f"meeting-{meeting.pk}.mp4"
     item.transcript = transcript or item.transcript
+    item.drawings = drawing_snapshot(meeting)
     item.ended_at = item.ended_at or timezone.now()
     item.save()
     return meeting_ticket_payload(meeting, customer=False)
@@ -453,6 +484,7 @@ def meeting_ticket_payload(meeting, customer):
             "recording": recording_text(item),
             "recording_deleted": bool(item.recording_deleted_at),
             "transcript": item.transcript or "transcript coming",
+            "drawings": item.drawings or [],
         }
         for item in meeting.recordings.all()
     ]

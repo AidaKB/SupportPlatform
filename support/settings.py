@@ -96,9 +96,19 @@ OUTLOOK_TENANT = os.getenv("OUTLOOK_TENANT", "common")
 PHONE_WEBHOOK_SECRET = os.getenv("FF360_PHONE_WEBHOOK_SECRET", "")
 QUO_API_KEY = os.getenv("QUO_API_KEY", "")
 QUO_WEBHOOK_SECRET = os.getenv("QUO_WEBHOOK_SECRET", "")
+FF360_INBOUND_EMAIL = os.getenv("FF360_INBOUND_EMAIL", "")
+FF360_EMAIL_DOMAIN = os.getenv("FF360_EMAIL_DOMAIN", "")
+FF360_INBOUND_SECRET = os.getenv("FF360_INBOUND_SECRET", "")
+LIVEKIT_URL = os.getenv("LIVEKIT_URL", "ws://127.0.0.1:7880")
+LIVEKIT_API_KEY = os.getenv("LIVEKIT_API_KEY", "")
+LIVEKIT_API_SECRET = os.getenv("LIVEKIT_API_SECRET", "")
+FF360_MEETING_RECORDING_ENABLED = os.getenv("FF360_MEETING_RECORDING_ENABLED", "1") == "1"
+FF360_RECORDING_S3_BUCKET = os.getenv("FF360_RECORDING_S3_BUCKET", "")
 if "test" in __import__("sys").argv:
-    # Tests must never reach a real QUO account.
+    # Tests must never reach a real QUO account or LiveKit server.
     QUO_API_KEY = QUO_WEBHOOK_SECRET = ""
+    LIVEKIT_API_KEY = LIVEKIT_API_SECRET = ""
+    FF360_INBOUND_SECRET = ""
 FF360_TIME_ZONE = os.getenv("FF360_TIME_ZONE", "UTC")
 CUSTOMER_TIME_ZONE = os.getenv("FF360_CUSTOMER_TIME_ZONE", "America/Chicago")
 WAITING_CLOSE_SECONDS = int(os.getenv("FF360_WAITING_CLOSE_SECONDS", str(3 * 24 * 60 * 60)))
