@@ -451,7 +451,13 @@ def apply_completed(call, resource):
         set_length(call, resource)
         if before in (Status.RINGING, Status.MISSED, Status.VOICEMAIL):
             give_ticket(call)
-    elif before == Status.VOICEMAIL or (resource.get("hasVoicemail") and call.direction == "inbound"):
+    elif before == Status.VOICEMAIL:
+        call.status = Status.VOICEMAIL
+    elif (
+        resource.get("hasVoicemail")
+        and call.direction == "inbound"
+        and (call.transcript or call.recording or call.recordings.exists())
+    ):
         call.status = Status.VOICEMAIL
     elif before == Status.ENDED:
         pass
@@ -477,6 +483,13 @@ def apply_recording(call, resource):
 
 def apply_voicemail(call, resource):
     words = text(resource.get("transcript"))
+    recording = text(resource.get("recordingUrl")) or text(as_dict(resource.get("voicemail")).get("recordingUrl"))
+    if not words and not recording and not call.transcript and not call.recordings.exists():
+        if call.status != Status.VOICEMAIL:
+            call.status = Status.MISSED
+            call.ended_at = call.ended_at or moment(resource.get("createdAt")) or timezone.now()
+            alert(call)
+        return
     changed = call.status != Status.VOICEMAIL or (words and words != call.transcript)
     call.status = Status.VOICEMAIL
     call.ended_at = call.ended_at or moment(resource.get("createdAt")) or timezone.now()

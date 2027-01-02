@@ -30,7 +30,7 @@ For one manual pass: `.\.venv\Scripts\python.exe manage.py run_scheduler --once`
 
 PostgreSQL 17 starts on `127.0.0.1:5433`. The default database name is `ff360_support`. `POSTGRES_*` values can be changed in `.env`. The database user must be able to create Django's test database.
 
-In `DEBUG`, Swagger is at `http://127.0.0.1:8000/api/docs/`. Redis on `127.0.0.1:6379` carries live chat messages between the popup and the agent page. If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in `.env`, email is sent with Amazon SES. Otherwise the email text is printed in the `runserver` terminal. Link origin is set with `FF360_PORTAL_ORIGIN` and defaults to `http://127.0.0.1:8000`. Ticket files are stored under `media/`.
+In `DEBUG`, Swagger is at `http://127.0.0.1:8000/api/docs/`. Redis on `127.0.0.1:6379` carries live chat messages between the popup and the agent page. If `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are set in `.env`, email is sent with Amazon SES. Otherwise the email text is printed in the `runserver` terminal. Customer replies use `FF360_INBOUND_EMAIL` and `FF360_EMAIL_DOMAIN`. Ticket mail sets Reply-To to `local+<ticket token>@domain`. AWS SES inbound should post to `POST /api/email/inbound/`. Set `FF360_INBOUND_SECRET` and send it in the `X-Inbound-Secret` header. In `DEBUG`, `POST /api/email/inbound/` with `to` and `text` is enough for a local test. Link origin is set with `FF360_PORTAL_ORIGIN` and defaults to `http://127.0.0.1:8000`. Ticket files are stored under `media/`.
 
 For a local admin:
 
@@ -156,6 +156,7 @@ The Help default belongs to the customer organization, not the distributor. If t
 | `GET /api/saved-replies/` | Staff of that side | Saved replies |
 | `POST /api/saved-replies/` | Admin of that side | `title` and `body` |
 | `POST /api/tickets/debug/email/` | FF360 admin, `DEBUG` only | Inbound email reply with `token` and `body` |
+| `POST /api/email/inbound/` | AWS SES or local test | Customer reply. Use `to` with the plus token, or `token`, and `text` |
 
 The agent's first reply sets the ticket to `open` and makes that agent the owner. Internal notes are not shown in the customer popup. Allowed files are images, PDF, video, and zip, and each file can be at most 25 MB.
 
@@ -167,7 +168,7 @@ An FF360 admin can see a company's tickets, but a ticket owned by a distributor 
 
 In-portal calling is only for FieldFlow360. To test without a phone service, in `DEBUG` an FF360 admin can create an incoming call with `POST /api/fieldflow360/calls/debug/incoming/`. Real Google connection uses `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Real Outlook connection uses `OUTLOOK_CLIENT_ID` and `OUTLOOK_CLIENT_SECRET`. If `account_email` is sent, `DEBUG` still connects a test calendar.
 
-Meeting invite, join, Meet now, Schedule, change, and cancel are built. The meeting room keeps people, lobby, screen share, drawing, chat, and recording state in the backend. The video service and the meeting recording/transcript service are not chosen yet; in `DEBUG` an FF360 admin can attach a sample file and transcript to the ticket with `POST /api/meetings/<id>/debug/recording/`.
+Meeting invite, join, Meet now, Schedule, change, and cancel are built. The meeting room keeps people, lobby, screen share, drawing, chat, and recording state in the backend. Video, audio, and screen share run on LiveKit. After join, the client uses the `video` object, or `GET /api/meetings/<id>/video/` and `GET /api/help/meetings/<id>/video/`, to connect to LiveKit. Recording uses LiveKit Egress and also stores the drawing list. Set `FF360_MEETING_RECORDING_ENABLED=0` to turn recording off. The transcript is written from the LiveKit webhook or, in `DEBUG`, from `POST /api/meetings/<id>/debug/video/`. For a local LiveKit server run `docker compose up -d livekit` and set `LIVEKIT_API_KEY=devkey` and `LIVEKIT_API_SECRET=secret`. Without those keys, `DEBUG` still returns a local test token so the APIs can be checked.
 
 `GET /api/board/closed/` returns closed tickets with `page`, `page_size`, and the same list filters. Each sign-in makes the staff member Available, and `POST /api/auth/presence/` changes that by hand. A meeting link is valid from 10 minutes before the start until 5 hours after the start (`closes_at`), unless the meeting ends earlier.
 
@@ -191,4 +192,4 @@ Call recordings, meeting recordings, and voicemail are deleted after two years; 
 
 ## What is not built yet
 
-The real CMS and Tile Design identity contract, the FieldFlow360 phone service, the video service, and the meeting recording/transcript service are not in this version. `debug` routes are for local testing only.
+The real CMS and Tile Design identity contract is not in this version. Phone uses QUO. Video uses LiveKit. `debug` routes are for local testing only. Sample local data: `python manage.py seed_video_email_test`.

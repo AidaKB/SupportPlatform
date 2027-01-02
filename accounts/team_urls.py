@@ -10,6 +10,8 @@ from . import ticket_views
 from . import phone_views
 from . import meeting_views
 from . import meeting_room_views
+from . import email_views
+from . import video_views
 from . import team_views as views
 
 urlpatterns = [
@@ -77,6 +79,7 @@ urlpatterns = [
     path("notifications/<int:pk>/read/", board_views.NotificationRead.as_view(), name="notification-read"),
     path("tickets/files/<int:file_id>/", ticket_views.TicketFileDownload.as_view(), name="ticket-file"),
     path("tickets/debug/email/", ticket_views.TicketEmailDebug.as_view(), name="ticket-debug-email"),
+    path("email/inbound/", email_views.InboundEmail.as_view(), name="email-inbound"),
     path("saved-replies/", ticket_views.SavedReplyList.as_view(), name="saved-replies"),
     path("fieldflow360/phone/desk/", phone_views.PhoneDesk.as_view(), name="ff360-phone-desk"),
     path("fieldflow360/calls/live/", phone_views.LiveCalls.as_view(), name="ff360-calls-live"),
@@ -102,11 +105,15 @@ urlpatterns = [
     path("meetings/calendar/debug/busy/", meeting_views.CalendarBusyWrite.as_view(), name="calendar-debug-busy"),
     path("meetings/calendar/debug/disconnect/", meeting_views.CalendarDrop.as_view(), name="calendar-debug-drop"),
     path("help/meetings/<int:meeting_id>/join/", meeting_room_views.HelpMeetingJoin.as_view(), name="help-meeting-join"),
+    path("help/meetings/<int:meeting_id>/video/", video_views.HelpMeetingVideo.as_view(), name="help-meeting-video"),
     path("meetings/link/<str:token>/", meeting_room_views.LinkMeeting.as_view(), name="meeting-link"),
     path("meetings/link/<str:token>/change/", meeting_room_views.LinkMeetingChange.as_view(), name="meeting-link-change"),
     path("meetings/link/<str:token>/cancel/", meeting_room_views.LinkMeetingCancel.as_view(), name="meeting-link-cancel"),
     path("meetings/lobby/<str:lobby_token>/", meeting_room_views.LobbyStatus.as_view(), name="meeting-lobby"),
     path("meetings/<int:meeting_id>/join/", meeting_room_views.AgentMeetingJoin.as_view(), name="meeting-join"),
+    path("meetings/<int:meeting_id>/video/", video_views.AgentMeetingVideo.as_view(), name="meeting-video"),
+    path("meetings/lobby/<str:lobby_token>/video/", video_views.LobbyMeetingVideo.as_view(), name="meeting-lobby-video"),
+    path("meetings/video/webhook/", video_views.LiveKitWebhook.as_view(), name="meeting-video-webhook"),
     path("meetings/<int:meeting_id>/lobby/<int:person_id>/", meeting_room_views.AgentLobbyDecide.as_view(), name="meeting-lobby-decide"),
     path("meetings/<int:meeting_id>/invite/", meeting_room_views.AgentMeetingInvite.as_view(), name="meeting-invite"),
     path("meetings/<int:meeting_id>/leave/", meeting_room_views.MeetingLeave.as_view(), name="meeting-leave"),
@@ -125,6 +132,7 @@ urlpatterns = [
     path("meetings/<int:meeting_id>/change/", meeting_room_views.TicketMeetingChange.as_view(), name="meeting-change"),
     path("meetings/<int:meeting_id>/cancel/", meeting_room_views.TicketMeetingCancel.as_view(), name="meeting-cancel"),
     path("meetings/<int:meeting_id>/debug/recording/", meeting_room_views.DebugMeetingRecord.as_view(), name="meeting-debug-recording"),
+    path("meetings/<int:meeting_id>/debug/video/", video_views.DebugMeetingVideo.as_view(), name="meeting-debug-video"),
     path("tickets/<int:ticket_id>/meetings/now/", meeting_room_views.TicketMeetNow.as_view(), name="ticket-meet-now"),
     path("tickets/<int:ticket_id>/meetings/schedule/", meeting_room_views.TicketSchedule.as_view(), name="ticket-meet-schedule"),
 ]

@@ -2,7 +2,6 @@ import secrets
 from datetime import timedelta
 from pathlib import Path
 
-from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import F, Q
 from django.shortcuts import get_object_or_404
@@ -10,6 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .help_services import active_distributor, next_ticket_number, popup_hours
+from .mail_inbound import send_customer_mail
 from .models import (
     CustomerOrganization, Role, SavedReply, Ticket, TicketEntry, TicketFile, User,
 )
@@ -109,10 +109,10 @@ def apply_timers(ticket):
             ticket.waiting_since = None
             changed += ["status", "closed_at", "close_reason", "waiting_since"]
             if ticket.person_id:
-                send_mail(
+                send_customer_mail(
+                    ticket,
                     f"Ticket #{ticket.number} closed",
                     "Closed after 3 days with no reply. Reply to open it again.",
-                    None, [ticket.person.email], fail_silently=True,
                 )
     if ticket.status == Ticket.Status.SOLVED and ticket.solved_at:
         if ticket.solved_at <= now - SOLVED_REOPEN:
@@ -130,10 +130,10 @@ def apply_timers(ticket):
         and ticket.popup_closed_at <= now - EMAIL_AFTER
         and ticket.emailed_reply_at != ticket.last_agent_reply_at
     ):
-        send_mail(
+        send_customer_mail(
+            ticket,
             f"Reply on ticket #{ticket.number}",
             ticket.last_reply or "You have a new reply.",
-            None, [ticket.person.email], fail_silently=True,
         )
         ticket.emailed_reply_at = ticket.last_agent_reply_at
         changed.append("emailed_reply_at")

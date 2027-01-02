@@ -479,6 +479,8 @@ class Meeting(models.Model):
     last_drop_at = models.DateTimeField(null=True, blank=True)
     notice_shown_at = models.DateTimeField(null=True, blank=True)
     recording_active = models.BooleanField(default=False)
+    video_room = models.CharField(max_length=64, blank=True)
+    egress_id = models.CharField(max_length=64, blank=True)
     customer_can_draw = models.BooleanField(default=False)
     drawing_stopped = models.BooleanField(default=False)
     share_mode = models.CharField(max_length=16, blank=True)
@@ -529,3 +531,4 @@ class MeetingRecording(models.Model):
     recording = models.CharField(max_length=255, blank=True)
     recording_deleted_at = models.DateTimeField(null=True, blank=True)
     transcript = models.TextField(blank=True)
+    drawings = models.JSONField(default=list, blank=True)

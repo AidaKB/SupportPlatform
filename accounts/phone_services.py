@@ -309,6 +309,10 @@ def decline_call(actor, call_id):
         declined.append(actor.pk)
         call.declined_by = declined
         call.save(update_fields=["declined_by"])
+    still_ringing = free_agents().exclude(pk__in=declined)
+    if not still_ringing.exists():
+        hours = FieldFlow360Hours.load()
+        return finish_unanswered(call, PhoneCall.Status.MISSED, hours.busy_message)
     return call
 
 

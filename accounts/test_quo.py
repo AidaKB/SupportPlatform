@@ -245,7 +245,7 @@ class QuoTests(APITestCase):
         self.assertEqual((call.status, call.ticket.call_alert), ("missed", "missed"))
         self.completed(status="unanswered", fields={"hasVoicemail": True})
         call.refresh_from_db()
-        self.assertEqual((call.status, call.ticket.call_alert_text), ("voicemail", "Voicemail from Sam Keller"))
+        self.assertEqual(call.status, "missed")
 
         voicemail = {
             "id": "ACvm", "voicemailId": "VM1", "callId": "AC1", "direction": "incoming", "duration": 18,
